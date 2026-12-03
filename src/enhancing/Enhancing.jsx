@@ -147,7 +147,7 @@ export default function Enhancing({ profile, setProfile }) {
   return (
     <>
       <section className="panel">
-        <h2>Setup</h2>
+        <h2>COMBAT METEOR AND 20+ IS OUTDATED use dvi lab for now</h2>
         <ItemPicker
           selectedId={form.itemId}
           rarity={rarityKey(form.rarityMultiplier)}
