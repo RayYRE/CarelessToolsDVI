@@ -1,15 +1,19 @@
 // Enhanceable gear, built from the shared game icons in src/assets/items
 import { JOBS } from '../game/jobs.js'
 
-// Base price per tier; an item's cost per attempt starts from its tier's price
+// Base price per tier; an item's cost per attempt starts from its tier's price.
+// T5.5 is Meteoric weapons and armour (Legendary +0 → +1 costs 600,000 = 12,000 × 50).
 export const TIERS = [
-  { price: 100, label: 'T1' },
-  { price: 300, label: 'T2' },
-  { price: 1000, label: 'T3' },
-  { price: 3000, label: 'T4' },
-  { price: 8000, label: 'T5' },
-  { price: 20000, label: 'T6' },
+  { tier: 1, price: 100, label: 'T1' },
+  { tier: 2, price: 300, label: 'T2' },
+  { tier: 3, price: 1000, label: 'T3' },
+  { tier: 4, price: 3000, label: 'T4' },
+  { tier: 5, price: 8000, label: 'T5' },
+  { tier: 5.5, price: 12000, label: 'T5.5' },
+  { tier: 6, price: 20000, label: 'T6' },
 ]
+
+export const tierInfo = (tier) => TIERS.find((t) => t.tier === tier) ?? TIERS[0]
 
 // Game IDs of gear that can be enhanced. The icon folder also has ores, bars, logs, tools
 // and so on, and some of those names start with a material word (Iron, Magic logs), so the
@@ -51,8 +55,17 @@ const LEVELS = {
   'Abyssweave skirt': 99,
   'Abyssweave grimoire': 99,
 }
-// Items whose level isn't known, so their tier is set directly
-const TIER_OVERRIDES = { Horse: 4 }
+// Items whose tier isn't the one their level gives: the Horse's level isn't known, and Meteoric
+// weapons, armour and shields sit in their own tier between T5 and T6
+const TIER_OVERRIDES = {
+  Horse: 4,
+  'Meteoric blade': 5.5,
+  'Meteoric greatsword': 5.5,
+  'Meteoric helm': 5.5,
+  'Meteoric plate': 5.5,
+  'Meteoric greaves': 5.5,
+  'Meteoric shield': 5.5,
+}
 
 // Lowest level of each tier: T1 1–14, T2 15–29, T3 30–49, T4 50–74, T5 75–89, T6 90+
 const TIER_LEVELS = [1, 15, 30, 50, 75, 90]

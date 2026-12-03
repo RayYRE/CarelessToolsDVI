@@ -3,6 +3,7 @@ import {
   MILESTONES,
   hasLogItem,
   itemName,
+  logChance,
   milestoneReached,
   milestonePoints,
   nextMilestoneIndex,
@@ -52,7 +53,7 @@ export function runPlan({ steps, startXp = 0, xpGain, speed, collection, chances
     // A by-product row whose milestone an earlier row's gathers already reached: no gathers or
     // points of its own (the earlier row counted them), kept to show what it was going to earn
     if (r.done && step.from !== undefined && step.from < step.to) {
-      const chance = chances?.find((c) => c.name === rarity.name)?.chance ?? 0
+      const chance = logChance(job, chances, rarity.name)
       r = {
         done: false,
         byProduct: true,
@@ -153,14 +154,17 @@ export function tierStep(job, rarity, collected, xp, xpGain, speed, gather, targ
 // rise by their own expected share along the way (earning any milestones they pass).
 function gatherStep(job, rarity, collected, index, xp, xpGain, speed, { chances, have }) {
   const needed = MILESTONES[index] - collected
-  const chance = chances.find((c) => c.name === rarity.name)?.chance ?? 0
+  // A stall drop: a gather is a successful steal, which drops the item 1 in `oneIn` times
+  const chance = logChance(job, chances, rarity.name)
   if (!(chance > 0)) {
     // Luck so high this rarity never rolls (every roll lands on a better one)
     return { done: true, impossible: true, from: collected, to: collected, items: 0, gained: {}, materials: [], xpGained: 0, seconds: 0, points: 0 }
   }
   const gathers = needed / chance
   const gained = Object.fromEntries(
-    chances.filter((c) => c.chance > 0).map((c) => [c.name, c.name === rarity.name ? needed : gathers * c.chance]),
+    chances
+      .filter((c) => c.chance > 0)
+      .map((c) => [c.name, c.name === rarity.name ? needed : gathers * logChance(job, chances, c.name)]),
   )
   // Other rarities that reach a new milestone from these gathers, with their own points
   const side = Object.entries(gained)
@@ -171,10 +175,11 @@ function gatherStep(job, rarity, collected, index, xp, xpGain, speed, { chances,
       to: milestoneReached(have(name) + qty),
       points: pointsBetween(have(name), have(name) + qty, name),
       // Per-gather chance, to work out the gathers needed to reach `to`
-      chance: chances.find((c) => c.name === name)?.chance ?? 0,
+      chance: logChance(job, chances, name),
     }))
     .filter((s) => s.points > 0)
-  const perItem = xpPerAction(job.xp, expectedMultiplier(chances), xpGain)
+  // Stalls: rarity only rolls on the drop, so every steal gives the base XP
+  const perItem = xpPerAction(job.xp, job.stall ? 1 : expectedMultiplier(chances), xpGain)
   const run = walk(job, xp, xp + gathers * perItem, perItem, Infinity, speed)
   return {
     from: collected,
