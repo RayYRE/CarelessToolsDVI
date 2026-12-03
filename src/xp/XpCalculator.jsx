@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import Icon from '../components/Icon.jsx'
 import IconSelect from '../components/IconSelect.jsx'
+import SkillChips from '../components/SkillChips.jsx'
 import XpInput from '../components/XpInput.jsx'
 import { fmt, formatDuration, num, pct } from '../core/format.js'
 import { usePersistentState } from '../core/storage.js'
@@ -94,198 +95,239 @@ export default function XpCalculator({ profile, setProfile }) {
 
   return (
     <>
-      <section className="panel controls">
-        <IconSelect
-          label="Skill"
-          value={skill}
-          onChange={changeSkill}
-          options={Object.entries(SKILL_GROUPS).flatMap(([group, skills]) =>
-            skills.map((s) => ({ value: s, label: s, icon: skillIcon(s), group })),
-          )}
-        />
-        <IconSelect
-          label="Job"
-          value={job.id}
-          onChange={(jobId) => set({ jobId })}
-          options={skillJobs.map((j) => ({
-            value: j.id,
-            label: j.name,
-            detail: `lvl ${j.level}`,
-            icon: jobIcon(j),
-          }))}
-        />
-        <label>
-          XP gain (%)
-          <input
-            type="number"
-            value={profile.xpGain}
-            onChange={(e) => setProfile({ xpGain: num(e.target.value) })}
+      <div className="page-head">
+        <div>
+          <h1>XP calculator</h1>
+          <p className="lead">How many actions and how long to reach a level, and which job gets you there fastest.</p>
+        </div>
+      </div>
+
+      <section className="panel toolbar">
+        <SkillChips options={Object.values(SKILL_GROUPS).flat()} value={skill} onChange={changeSkill} />
+        <div style={{ width: 240 }}>
+          <IconSelect
+            label="Job"
+            value={job.id}
+            onChange={(jobId) => set({ jobId })}
+            options={skillJobs.map((j) => ({
+              value: j.id,
+              label: j.name,
+              detail: `lvl ${j.level}`,
+              icon: jobIcon(j),
+            }))}
           />
-          {hasXpSources(profile) || !profile.xpGain ? (
-            <small className="hint-inline">
-              {xpGain}% effective XP gain
-            </small>
+        </div>
+      </section>
+
+      <div className="layout">
+        <aside className="sidebar">
+          <section className="panel side-card">
+            <h3 className="label">Levels</h3>
+            <XpInput
+              label={`Current ${skill}`}
+              xp={currentXp}
+              onChange={(v) => setProfile({ skillXp: { ...skillXp, [skill]: v } })}
+            />
+            <XpInput label="Target" xp={targetXp} onChange={(v) => set({ targetXp: v })} />
+            <p>Filled by Import. Type a level or an XP amount.</p>
+          </section>
+
+          <section className="panel side-card">
+            <h3 className="label">Bonuses</h3>
+            <div className="pair">
+              <label>
+                XP gain %
+                <input
+                  type="number"
+                  value={profile.xpGain}
+                  onChange={(e) => setProfile({ xpGain: num(e.target.value) })}
+                />
+              </label>
+              <label>
+                Speed %
+                <input
+                  type="number"
+                  min={0}
+                  value={skillSpeed}
+                  onChange={(e) => setProfile({ speed: { ...speed, [skill]: num(e.target.value) } })}
+                />
+              </label>
+            </div>
+            {hasXpSources(profile) || !profile.xpGain ? (
+              <p>{xpGain}% XP gain applies to {skill}.</p>
+            ) : (
+              <p className="warn">
+                XP gain sources not imported, may be inaccurate. <a href="#import">Fix</a>
+              </p>
+            )}
+            {gathering && (
+              <>
+                <div className="pair">
+                  <label title="Tool (Uncommon +25%, Rare +75%, Epic +200%, Legendary +500%) + amulet">
+                    Luck %
+                    <input
+                      type="number"
+                      min={0}
+                      value={luck[skill] ?? 0}
+                      onChange={(e) => setProfile({ luck: { ...luck, [skill]: num(e.target.value) } })}
+                    />
+                  </label>
+                  <label title="Hunter's brew, Vein Blessing, hot skill, town events, lucky shrine, Rare-find mastery">
+                    Rare-find %
+                    <input
+                      type="number"
+                      min={0}
+                      value={rareFind}
+                      onChange={(e) => setProfile({ rareFind: num(e.target.value) })}
+                    />
+                  </label>
+                </div>
+                <p>
+                  Odds ×{odds.toLocaleString(undefined, { maximumFractionDigits: 2 })}. Luck = tool + amulet;
+                  rare-find = brew, Vein Blessing, hot skill, events, shrine and mastery added together.
+                </p>
+              </>
+            )}
+          </section>
+        </aside>
+
+        <div className="content">
+          <section className="tiles">
+            <div className="stat">
+              <span>{gathering ? 'Expected actions' : 'Actions needed'}</span>
+              <strong>
+                {gathering && '≈ '}
+                {fmt(selected.actions)}
+              </strong>
+              <small>{formatDuration(selected.seconds)}, excluding movement</small>
+            </div>
+            {gathering && (
+              <div className="stat">
+                <span>Max actions (all Common)</span>
+                <strong>{fmt(selected.maxPlan.actions)}</strong>
+                <small>{formatDuration(selected.maxPlan.seconds)}</small>
+              </div>
+            )}
+            <div className="stat">
+              <span>XP to level {targetLevel}</span>
+              <strong>{fmt(remaining)}</strong>
+              <small>
+                {currentLevel} → {targetLevel}
+              </small>
+            </div>
+            <div className="stat">
+              <span>Avg XP / action</span>
+              <strong>{selected.perAction.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong>
+              <small>
+                {+selected.time.toFixed(2)}s / action
+                {selected.time !== job.time &&
+                  ` (base ${job.time}s${skillSpeed ? `, +${skillSpeed}% speed` : ''}${
+                    currentLevel > job.level ? `, +${((currentLevel - job.level) * 0.5).toFixed(1)}% level` : ''
+                  })`}
+              </small>
+            </div>
+          </section>
+
+          {job.level > currentLevel && (
+            <p className="warn" style={{ margin: 0 }}>
+              Requires level {job.level}: you are level {currentLevel}.
+            </p>
+          )}
+          <details className="how">
+            <summary>How this is worked out</summary>
+            <p className="formula">
+              {gathering
+                ? `⌈ ${fmt(remaining)} ÷ (${job.xp}${job.stall ? '' : ` × avg ×${avgMultiplier.toFixed(4)}`} × ${gain}${job.fail ? ' × success' : ''}) ⌉ = ${fmt(selected.actions)}`
+                : `${fmt(selected.plan.fixedActions)} rarer + ⌈ (${fmt(remaining)} − ${fmt(selected.plan.fixedXp)}) ÷ (${job.xp} × ${gain}${job.fail ? ' × success' : ''}) ⌉ Common = ${fmt(selected.actions)}`}
+            </p>
+            {gathering && !job.stall && <p className="hint">Average over many actions: actual luck will vary.</p>}
+            {selected.plan.failed > 0 && (
+              <p className="hint">
+                Includes ≈{fmt(selected.plan.failed)} {failure.noun.toLowerCase()} attempts that give no XP. Success
+                chance is recalculated at every level-up.
+              </p>
+            )}
+          </details>
+
+          {failure && job.fail && (
+            <FailurePanel
+              failure={failure}
+              job={job}
+              currentLevel={currentLevel}
+              targetLevel={targetLevel}
+              failed={selected.plan.failed}
+            />
+          )}
+
+          <section className="panel flush">
+            <div className="card-head">
+              <h2 className="with-icon">
+                <Icon src={skillIcon(skill)} size={20} />
+                Every {skill} job
+              </h2>
+              <span>Click one to plan with it</span>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Job</th>
+                    <th>Lvl</th>
+                    {failure && <th>{failure.noun} now</th>}
+                    <th>Avg XP/action</th>
+                    <th>XP/hr</th>
+                    <th>Actions</th>
+                    {gathering && <th>Max (all Common)</th>}
+                    <th>Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr
+                      key={r.id}
+                      className={[r.id === job.id && 'selected', r.level > currentLevel && 'locked']
+                        .filter(Boolean)
+                        .join(' ')}
+                      onClick={() => set({ jobId: r.id })}
+                    >
+                      <td>
+                        {r.category && <span className="cat">{r.category}</span>}
+                        <span className="with-icon">
+                          <Icon src={jobIcon(r)} />
+                          {r.name}
+                        </span>
+                      </td>
+                      <td>{r.level}</td>
+                      {failure && <td>{pct(r.fail)}</td>}
+                      <td>{r.perAction.toLocaleString(undefined, { maximumFractionDigits: 1 })}</td>
+                      <td>{fmt(r.xpPerHour)}</td>
+                      <td>{fmt(r.actions)}</td>
+                      {gathering && <td>{fmt(r.maxPlan.actions)}</td>}
+                      <td>{formatDuration(r.seconds)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {gathering ? (
+            <LuckPanel xpGain={xpGain} odds={odds} chances={chances} baseXp={job.xp} rarityXp={!job.stall} />
           ) : (
-            <small className="hint-inline warn">
-              Sources not imported, may be inaccurate. <a href="#import">Fix</a>
-            </small>
+            <CountsPanel
+              counts={counts}
+              setCounts={(c) => set({ counts: c })}
+              xpGain={xpGain}
+              plan={selected.plan}
+              baseXp={job.xp}
+              currentXp={currentXp}
+              targetXp={targetXp}
+            />
           )}
-        </label>
-        <label>
-          {skill} speed (%)
-          <input
-            type="number"
-            min={0}
-            value={skillSpeed}
-            onChange={(e) => setProfile({ speed: { ...speed, [skill]: num(e.target.value) } })}
-          />
-        </label>
-      </section>
 
-      <section className="panel xp-pair">
-        <XpInput
-          label={`Current ${skill}`}
-          xp={currentXp}
-          onChange={(v) => setProfile({ skillXp: { ...skillXp, [skill]: v } })}
-        />
-        <XpInput label="Target" xp={targetXp} onChange={(v) => set({ targetXp: v })} />
-      </section>
-
-      {gathering ? (
-        <LuckPanel
-          skill={skill}
-          profile={profile}
-          setProfile={setProfile}
-          xpGain={xpGain}
-          odds={odds}
-          chances={chances}
-          baseXp={job.xp}
-          rarityXp={!job.stall}
-        />
-      ) : (
-        <CountsPanel
-          counts={counts}
-          setCounts={(c) => set({ counts: c })}
-          xpGain={xpGain}
-          plan={selected.plan}
-          baseXp={job.xp}
-          currentXp={currentXp}
-          targetXp={targetXp}
-        />
-      )}
-
-      {job.drop && <DropPanel drop={job.drop} plan={selected.plan} chances={chances} />}
-
-      {failure && job.fail && (
-        <FailurePanel
-          failure={failure}
-          job={job}
-          currentLevel={currentLevel}
-          targetLevel={targetLevel}
-          failed={selected.plan.failed}
-        />
-      )}
-
-      <section className="panel result">
-        <div className="stat big">
-          <span>{gathering ? 'Expected actions' : 'Actions needed'}</span>
-          <strong>
-            {gathering && '≈ '}
-            {fmt(selected.actions)}
-          </strong>
-          <small className="hint-inline">
-            {formatDuration(selected.seconds)} (excluding movement)
-          </small>
+          {job.drop && <DropPanel drop={job.drop} plan={selected.plan} chances={chances} />}
         </div>
-        {gathering && (
-          <div className="stat">
-            <span>Max actions (all Common)</span>
-            <strong>{fmt(selected.maxPlan.actions)}</strong>
-            <small className="hint-inline">{formatDuration(selected.maxPlan.seconds)}</small>
-          </div>
-        )}
-        <div className="stat">
-          <span>XP remaining</span>
-          <strong>{fmt(remaining)}</strong>
-        </div>
-        <div className="stat">
-          <span>Avg XP / action</span>
-          <strong>{selected.perAction.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong>
-          <small className="hint-inline">
-            {+selected.time.toFixed(2)}s / action
-            {selected.time !== job.time &&
-              ` (base ${job.time}s${skillSpeed ? `, +${skillSpeed}% speed` : ''}${
-                currentLevel > job.level ? `, +${((currentLevel - job.level) * 0.5).toFixed(1)}% level` : ''
-              })`}
-          </small>
-        </div>
-        {job.level > currentLevel && (
-          <p className="warn">Requires level {job.level} — you are level {currentLevel}.</p>
-        )}
-        <p className="formula">
-          {gathering
-            ? `⌈ ${fmt(remaining)} ÷ (${job.xp}${job.stall ? '' : ` × avg ×${avgMultiplier.toFixed(4)}`} × ${gain}${job.fail ? ' × success' : ''}) ⌉ = ${fmt(selected.actions)}`
-            : `${fmt(selected.plan.fixedActions)} rarer + ⌈ (${fmt(remaining)} − ${fmt(selected.plan.fixedXp)}) ÷ (${job.xp} × ${gain}${job.fail ? ' × success' : ''}) ⌉ Common = ${fmt(selected.actions)}`}
-        </p>
-        {gathering && !job.stall && (
-          <p className="hint">Average over many actions — actual luck will vary.</p>
-        )}
-        {selected.plan.failed > 0 && (
-          <p className="hint">
-            Includes ≈{fmt(selected.plan.failed)} {failure.noun.toLowerCase()} attempts that give no
-            XP. Success chance is recalculated at every level-up.
-          </p>
-        )}
-      </section>
-
-      <section className="panel">
-        <h2 className="with-icon">
-          <Icon src={skillIcon(skill)} size={24} />
-          All {skill} jobs
-        </h2>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Job</th>
-                <th>Lvl</th>
-                {failure && <th>{failure.noun} now</th>}
-                <th>Avg XP/action</th>
-                <th>XP/hr</th>
-                <th>Actions</th>
-                {gathering && <th>Max (all Common)</th>}
-                <th>Time</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr
-                  key={r.id}
-                  className={[r.id === job.id && 'selected', r.level > currentLevel && 'locked']
-                    .filter(Boolean)
-                    .join(' ')}
-                  onClick={() => set({ jobId: r.id })}
-                >
-                  <td>
-                    {r.category && <span className="cat">{r.category}</span>}
-                    <span className="with-icon">
-                      <Icon src={jobIcon(r)} />
-                      {r.name}
-                    </span>
-                  </td>
-                  <td>{r.level}</td>
-                  {failure && <td>{pct(r.fail)}</td>}
-                  <td>{r.perAction.toLocaleString(undefined, { maximumFractionDigits: 1 })}</td>
-                  <td>{fmt(r.xpPerHour)}</td>
-                  <td>{fmt(r.actions)}</td>
-                  {gathering && <td>{fmt(r.maxPlan.actions)}</td>}
-                  <td>{formatDuration(r.seconds)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+      </div>
     </>
   )
 }
