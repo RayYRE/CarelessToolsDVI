@@ -33,11 +33,13 @@ function App() {
 
   return (
     <main>
-      <h1>Careless Tools</h1>
-      <h2>Pls keep within the guild, FYI TIME IS STILL WIP (movement isn't calculated)</h2>
-      <nav className="tabs">
+      <header className="app-head">
+        <span className="app-title">Careless Tools</span>
+        <span className="app-note">Pls keep within the guild · times are WIP (movement isn't calculated)</span>
+      </header>
+      <nav className="tabs" aria-label="Tools">
         {TABS.map((t) => (
-          <a key={t.id} href={`#${t.id}`} className={t.id === id ? 'active' : undefined}>
+          <a key={t.id} href={`#${t.id}`} className={t.id === id ? 'active' : undefined} aria-current={t.id === id ? 'page' : undefined}>
             {t.label}
           </a>
         ))}

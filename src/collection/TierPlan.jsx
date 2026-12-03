@@ -4,7 +4,6 @@ import Icon from '../components/Icon.jsx'
 import { formatMilestone } from '../game/collection.js'
 import { iconFor } from '../game/icons.js'
 import { RARITIES } from '../game/rarities.js'
-import SearchSettings from './SearchSettings.jsx'
 
 // Columns the steps can be sorted by. Sorting only changes the display: the plan still runs
 // in its own order (shown in #), since each step starts where the ones before it left off.
@@ -122,7 +121,6 @@ export default function TierPlan({
   canMaximise,
   onMaximise,
   note,
-  search,
 }) {
   const { rows } = plan
   // Processing plans start sorted by points per action, best first; gathering plans start in
@@ -183,9 +181,8 @@ export default function TierPlan({
             }
             onClick={onMaximise}
           >
-            Calculate points (Uses items in Bank | Userscript 1.6)
+            Calculate points
           </button>
-          <SearchSettings {...search} />
         </div>
       </div>
       {note && <p className="hint">{note}</p>}
@@ -193,7 +190,7 @@ export default function TierPlan({
         <p className="hint">Click a rarity in the collection log to plan its next tier.</p>
       ) : (
         <>
-          <div className="result">
+          <div className="tiles tier-tiles">
             {plan.levels ? (
               <>
                 <div className="stat">

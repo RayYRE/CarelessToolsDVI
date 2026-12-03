@@ -112,40 +112,19 @@ function UserscriptImport({ onImport }) {
   }
 
   return (
-    <>
-      <p className="hint">
-        Needs the CarelessToolsImport userscript in Tampermonkey: with Tampermonkey installed,
-        Download userscript opens its install page. Open the game with it on and
-        wait for "stats captured" in the bottom-left corner, then import here. Sets skill XP,
-        collection log, Rune lectern level, Enhancing mastery and your bonuses (XP gain,
-        rare-find, luck, speed).
-      </p>
-      <div className="button-row">
-        <button type="button" onClick={runImport} disabled={busy}>
-          {busy ? 'Reading…' : 'Import from userscript'}
-        </button>
-        <a className="button" href={USERSCRIPT_URL} target="_blank" rel="noreferrer">
-          Download userscript
-        </a>
+    <section className="panel import-hero">
+      <div>
+        <h2>Import from the game</h2>
+        <p className="hint">
+          Sets skill XP, collection log, Rune lectern level, Enhancing mastery, your bonuses (XP gain,
+          rare-find, luck, speed) and market prices.
+        </p>
+        {message && <p className={message.warn ? 'warn' : 'hint'}>{message.text}</p>}
+        {message?.warning && <p className="warn">{message.warning}</p>}
       </div>
-      {message && <p className={message.warn ? 'warn' : 'hint'}>{message.text}</p>}
-      {message?.warning && <p className="warn">{message.warning}</p>}
-    </>
-  )
-}
-
-// Import box with a switch (top right) between the userscript and manual pasting
-function ImportBox({ onImport }) {
-  const [manual, setManual] = useState(false)
-  return (
-    <section className="panel import-box">
-      <div className="panel-header">
-        <h2>{manual ? 'Manual import' : 'Import from the game'}</h2>
-        <button type="button" className="chip" onClick={() => setManual(!manual)}>
-          {manual ? 'Userscript import' : 'Manual import'}
-        </button>
-      </div>
-      {manual ? <ManualImport onImport={onImport} /> : <UserscriptImport onImport={onImport} />}
+      <button type="button" className="primary" onClick={runImport} disabled={busy}>
+        {busy ? 'Reading…' : 'Import now'}
+      </button>
     </section>
   )
 }
@@ -165,8 +144,9 @@ function SavedSummary({ profile }) {
   const luck = Object.keys(profile.luck).length
   const speed = Object.keys(profile.speed).length
   const items = Object.keys(profile.collection).length
+  const prices = Object.keys(profile.prices?.items ?? {}).length
   return (
-    <section className="panel result">
+    <section className="tiles">
       <div className="stat">
         <span>Skill XP</span>
         <strong>{skills ? `${skills} skills` : '—'}</strong>
@@ -177,25 +157,31 @@ function SavedSummary({ profile }) {
       </div>
       <div className="stat">
         <span>XP gain</span>
-        <strong>{profile.xpGain}%</strong>
+        <strong>+{profile.xpGain}%</strong>
       </div>
       <div className="stat">
         <span>Rare-find</span>
-        <strong>{profile.rareFind}%</strong>
+        <strong>+{profile.rareFind}%</strong>
       </div>
       <div className="stat">
-        <span>Luck (gathering skills)</span>
+        <span>Luck</span>
         <strong>
           {luck} / {SKILL_GROUPS.Gathering.length}
         </strong>
+        <small>gathering skills set</small>
       </div>
       <div className="stat">
-        <span>Speed (skills)</span>
+        <span>Speed</span>
         <strong>
           {speed} / {SKILL_GROUPS.Gathering.length + SKILL_GROUPS.Processing.length}
         </strong>
+        <small>skills set</small>
       </div>
-      <p className="hint">Saved in this browser and used by every tab.</p>
+      <div className="stat">
+        <span>Market prices</span>
+        <strong>{prices ? `${prices} items` : '—'}</strong>
+        {profile.prices?.capturedAt && <small>{timeAgo(profile.prices.capturedAt)}</small>}
+      </div>
     </section>
   )
 }
@@ -205,9 +191,15 @@ function XpGainSources({ profile }) {
   const sources = profile.xpGainSources ?? []
   const sum = sources.reduce((total, src) => total + src.value, 0)
   return (
-    <section className="panel">
-      <h2>XP gain sources</h2>
-      {sources.length > 0 && (
+    <section className="panel flush">
+      <div className="card-head">
+        <h2>XP gain sources</h2>
+        <span>
+          Total +{profile.xpGain}% · gathering +{skillXpGain(profile, 'Mining')}% · processing +
+          {skillXpGain(profile, 'Smithing')}%
+        </span>
+      </div>
+      {sources.length > 0 ? (
         <div className="table-wrap">
           <table>
             <thead>
@@ -222,42 +214,79 @@ function XpGainSources({ profile }) {
                 <tr key={src.label} className="static">
                   <td>{src.label}</td>
                   <td>+{src.value}%</td>
-                  <td>{xpSourceScope(src.label).appliesTo}</td>
+                  <td>
+                    <span className="tag">{xpSourceScope(src.label).appliesTo}</span>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+      ) : (
+        <p className="hint">No sources imported yet.</p>
       )}
       {sources.length > 0 && sum !== profile.xpGain && (
-        <p className="warn">
+        <p className="hint warn">
           Sources add up to {sum}%, but the total is {profile.xpGain}%. Import again from the game or check the paste.
         </p>
       )}
-      <div className="controls adjust-result">
-        <div className="stat">
-          <span>Stats screen total</span>
-          <strong>{profile.xpGain}%</strong>
-        </div>
-        <div className="stat">
-          <span>Gathering skills</span>
-          <strong>{skillXpGain(profile, 'Mining')}%</strong>
-        </div>
-        <div className="stat">
-          <span>Processing skills</span>
-          <strong>{skillXpGain(profile, 'Smithing')}%</strong>
-        </div>
-      </div>
     </section>
   )
 }
 
 export default function ImportPanel({ profile, mergeImport }) {
+  const [manual, setManual] = useState(false)
   return (
     <>
-      <SavedSummary profile={profile} />
-      <ImportBox onImport={mergeImport} />
-      <XpGainSources profile={profile} />
+      <div className="page-head">
+        <div>
+          <h1>Import</h1>
+          <p className="lead">Fill every tool from your character in one click. Nothing is sent to the game.</p>
+        </div>
+        <span className="status-pill">
+          <span className="dot ok" />
+          Saved in this browser · used by every tab
+        </span>
+      </div>
+
+      <div className="layout">
+        <aside className="sidebar">
+          <section className="panel side-card">
+            <h3 className="label">Userscript</h3>
+            <ol className="steps">
+              <li>Install Tampermonkey, then the userscript below.</li>
+              <li>Open the game with it on. Open the stats menu once and wait for “stats captured” in the bottom-left corner.</li>
+              <li>Come back here and press Import now.</li>
+            </ol>
+            <a className="button" href={USERSCRIPT_URL} target="_blank" rel="noreferrer">
+              Download userscript
+            </a>
+          </section>
+
+          <section className="panel side-card">
+            <h3 className="label">No userscript?</h3>
+            <p>Paste your character export and stats page instead.</p>
+            <button type="button" className={`chip${manual ? ' active' : ''}`} aria-pressed={manual} onClick={() => setManual(!manual)}>
+              {manual ? 'Back to userscript import' : 'Manual import'}
+            </button>
+          </section>
+        </aside>
+
+        <div className="content">
+          {manual ? (
+            <section className="panel import-box">
+              <div className="card-head">
+                <h2>Manual import</h2>
+              </div>
+              <ManualImport onImport={mergeImport} />
+            </section>
+          ) : (
+            <UserscriptImport onImport={mergeImport} />
+          )}
+          <SavedSummary profile={profile} />
+          <XpGainSources profile={profile} />
+        </div>
+      </div>
     </>
   )
 }
