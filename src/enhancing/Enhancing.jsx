@@ -12,10 +12,12 @@ import {
   voidshardCost,
 } from './enhance.js'
 import ItemPicker from './ItemPicker.jsx'
-import { DEFAULT_ITEM_ID, TIERS, itemById } from './items.js'
+import { DEFAULT_ITEM_ID, itemById, tierInfo } from './items.js'
 
 const SECONDS_PER_ATTEMPT = 2.4
-const MAX_TARGET_LEVEL = 30
+const MAX_TARGET_LEVEL = 20 // the game stops at +20
+const MAX_LECTERN_LEVEL = 50
+const MAX_MASTERY_RANKS = 200
 const MAX_ENHANCING_LEVEL = 99
 const MIN_PROTECTION_THRESHOLD = 2
 
@@ -81,13 +83,13 @@ export default function Enhancing({ profile, setProfile }) {
 
   // Cleaned-up values the calculator actually uses
   const user = {
-    start: Math.max(0, Math.floor(numberFrom('currentLevel'))),
+    start: Math.min(MAX_TARGET_LEVEL - 1, Math.max(0, Math.floor(numberFrom('currentLevel')))),
     target: Math.min(MAX_TARGET_LEVEL, Math.floor(numberFrom('targetLevel'))),
-    tierPrice: TIERS[itemById(form.itemId).tier - 1].price,
+    tierPrice: tierInfo(itemById(form.itemId).tier).price,
     rarityMultiplier: +form.rarityMultiplier,
     enhancingLevel: Math.min(MAX_ENHANCING_LEVEL, enhancingLevel),
-    lecternLevel: profile.lecternLevel,
-    masteryPoints: profile.enhanceMastery,
+    lecternLevel: Math.min(MAX_LECTERN_LEVEL, profile.lecternLevel),
+    masteryPoints: Math.min(MAX_MASTERY_RANKS, profile.enhanceMastery),
     // Only the simulation uses these; the comparison table tries every protect level itself
     protectionOn: form.protectAt !== '',
     protectionThreshold: +form.protectAt,
@@ -154,8 +156,8 @@ export default function Enhancing({ profile, setProfile }) {
           onSelect={(itemId) => set({ itemId })}
         />
         <div className="controls">
-          {numberField('Current +', 'currentLevel', { min: 0 })}
-          {numberField('Target +', 'targetLevel', { min: 1 })}
+          {numberField('Current +', 'currentLevel', { min: 0, max: MAX_TARGET_LEVEL - 1 })}
+          {numberField('Target +', 'targetLevel', { min: 1, max: MAX_TARGET_LEVEL })}
           <label>
             Rarity
             <select
@@ -186,14 +188,14 @@ export default function Enhancing({ profile, setProfile }) {
           {profileField(
             'Rune lectern level',
             profile.lecternLevel,
-            (v) => setProfile({ lecternLevel: Math.max(0, num(v)) }),
-            { min: 0, step: 1 },
+            (v) => setProfile({ lecternLevel: Math.min(MAX_LECTERN_LEVEL, Math.max(0, num(v))) }),
+            { min: 0, max: MAX_LECTERN_LEVEL, step: 1 },
           )}
           {profileField(
             'Enhancing mastery points',
             profile.enhanceMastery,
-            (v) => setProfile({ enhanceMastery: Math.max(0, num(v)) }),
-            { min: 0, step: 1 },
+            (v) => setProfile({ enhanceMastery: Math.min(MAX_MASTERY_RANKS, Math.max(0, num(v))) }),
+            { min: 0, max: MAX_MASTERY_RANKS, step: 1 },
           )}
         </div>
         <p className="hint">

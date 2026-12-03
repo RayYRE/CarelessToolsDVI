@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ITEMS, TIERS } from './items.js'
+import { ITEMS, tierInfo } from './items.js'
 
 // Searchable grid of item icons; the chosen item sets the tier price.
 // `rarity` (e.g. "epic") colours the frames like the game does.
@@ -10,7 +10,7 @@ export default function ItemPicker({ selectedId, rarity, onSelect }) {
     words.every((word) => item.name.toLowerCase().includes(word)),
   )
   const selected = ITEMS.find((item) => item.id === selectedId) ?? ITEMS[0]
-  const tier = TIERS[selected.tier - 1]
+  const tier = tierInfo(selected.tier)
 
   return (
     <div className="picker" data-rarity={rarity}>
