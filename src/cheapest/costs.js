@@ -2,6 +2,7 @@ import { levelForXp } from '../core/xp.js'
 import { hasLogItem, itemName } from '../game/collection.js'
 import { JOBS, isGathering } from '../game/jobs.js'
 import { RARITIES } from '../game/rarities.js'
+import { HOUSE_POINTS } from '../game/housePoints.js'
 import { RECIPES, materialsFor } from '../game/recipes.js'
 import { skillXpGain } from '../profile/xpGain.js'
 import { tierStep } from '../collection/plan.js'
@@ -17,18 +18,73 @@ export const PRICE_MODES = [
   { id: 'avg30d', label: '30 day average', hint: 'Average trade price over 30 days', index: 3 },
 ]
 
+// Selling at house points, and the market price each kind's coins per point come from by default
+export const POINTS_MODE = 'points'
+export const POINTS_RATE_BASIS = 'ask'
+
 // Market fee on a sale, in basis points (3%). An import carries the game's own figure, which wins.
 export const MARKET_FEE_BP = 300
 
-// Selling the crafted items: off, or one of the same prices (ask = list at the lowest sell order,
-// bid = sell now to the highest buy order)
+// Selling the crafted items: off, one of the same prices (ask = list at the lowest sell order,
+// bid = sell now to the highest buy order), or at house points
 export const SELL_MODES = [
   { id: 'off', label: "Don't sell", hint: 'Count only what the materials cost' },
   ...PRICE_MODES,
+  {
+    id: POINTS_MODE,
+    label: 'House points',
+    hint: "List every crafted item at its house points × its kind's coins per point (set under House points)",
+  },
 ]
 
-const priceOf = (prices, item, rarity, mode) =>
-  prices.items[item]?.[rarity]?.[PRICE_MODES.find((m) => m.id === mode)?.index ?? 0] || null
+// Market price at a mode, or for 'points' the item's house point price at `rates`
+const priceOf = (prices, item, rarity, mode, rates = null) =>
+  mode === POINTS_MODE
+    ? pointsPrice(rates, item, rarity)
+    : prices.items[item]?.[rarity]?.[PRICE_MODES.find((m) => m.id === mode)?.index ?? 0] || null
+
+// House points: every item pays into one of these kinds, each rarity step worth 3 times more
+export const HOUSE_KINDS = ['stone', 'wood', 'fish', 'crop', 'hide']
+const HOUSE_RARITY_STEP = 3
+
+// { kind, points } one item of this rarity converts to, rounded down as the game does for a
+// single item, or null if it gives none
+export function housePoints(item, rarity) {
+  const entry = HOUSE_POINTS[item]
+  const index = RARITIES.findIndex((r) => r.name === rarity)
+  if (!entry || index < 0) return null
+  return { kind: entry[0], points: Math.floor(entry[1] * HOUSE_RARITY_STEP ** index) }
+}
+
+// Coins per house point of each kind: the cheapest way to buy that kind's points on the market
+// (ask price ÷ points, over every item and rarity with a price), unless `overrides` sets a number.
+// Rates are rounded down to whole coins. Returns { kind: { rate, item, rarity, auto } }; rate is
+// null when nothing prices it.
+export function housePointRates(prices, overrides = {}, mode = POINTS_RATE_BASIS) {
+  const rates = Object.fromEntries(HOUSE_KINDS.map((kind) => [kind, { rate: null, auto: true }]))
+  for (const [item, byRarity] of Object.entries(prices.items)) {
+    for (const rarity of Object.keys(byRarity)) {
+      const price = priceOf(prices, item, rarity, mode)
+      const hp = housePoints(item, rarity)
+      if (!price || !hp?.points || !rates[hp.kind]) continue
+      const rate = price / hp.points
+      if (rates[hp.kind].rate === null || rate < rates[hp.kind].rate) rates[hp.kind] = { rate, item, rarity, auto: true }
+    }
+  }
+  for (const kind of HOUSE_KINDS) if (rates[kind].rate !== null) rates[kind].rate = Math.floor(rates[kind].rate)
+  for (const kind of HOUSE_KINDS) {
+    const set = parseFloat(overrides[kind])
+    if (set > 0) rates[kind] = { rate: Math.floor(set), auto: false }
+  }
+  return rates
+}
+
+// An item's price from its house points at its kind's rate, or null
+function pointsPrice(rates, item, rarity) {
+  const hp = housePoints(item, rarity)
+  const rate = hp && rates?.[hp.kind]?.rate
+  return hp?.points && rate ? Math.floor(hp.points * rate) : null
+}
 
 // Whether materials are bought, made from their own recipe, or whichever costs less
 export const CRAFT_MODES = [
@@ -80,7 +136,9 @@ export const DEFAULT_TIER_RANGE = { min: 1, max: 'next' }
 // Each tier of an item is its own row, starting where the one before it ends; tiers below `min`
 // are still worked through (their XP and counts carry on), just not listed.
 // Gathering uses no materials, so it isn't priced here (its cost is time).
-export function cheapestSteps({ profile, mode = 'ask', craft = 'cheapest', sell = 'off', tiers = {} }) {
+// `sellRates` (housePointRates) prices crafted items from their house points: all of them when
+// selling at House points, otherwise only those with no market price at the sell price.
+export function cheapestSteps({ profile, mode = 'ask', craft = 'cheapest', sell = 'off', tiers = {}, sellRates = null }) {
   const prices = profile.prices ?? { items: {} }
   // Selling pays the market fee
   const feeBp = prices.taxBp ?? MARKET_FEE_BP
@@ -130,7 +188,8 @@ export function cheapestSteps({ profile, mode = 'ask', craft = 'cheapest', sell 
           parts.push({ ...m, unit: unit.cost, how: unit.how, noPrice: unit.noPrice })
         }
         // Every item crafted can be sold; with no price in this mode the sale just isn't counted
-        const unitSale = sell === 'off' ? null : priceOf(prices, item, rarity.name, sell)
+        const marketSale = sell === 'off' || sell === POINTS_MODE ? null : priceOf(prices, item, rarity.name, sell)
+        const unitSale = sell === 'off' ? null : (marketSale ?? pointsPrice(sellRates, item, rarity.name))
         const revenue = unitSale ? unitSale * keep * step.items : 0
         const profit = revenue - cost
         return {
@@ -147,6 +206,8 @@ export function cheapestSteps({ profile, mode = 'ask', craft = 'cheapest', sell 
           attempts: step.attempts,
           xpGained: step.xpGained,
           unitSale,
+          // Sale priced from house points: no market price for the crafted item
+          saleFromPoints: marketSale === null && unitSale !== null,
           taxBp: feeBp,
           revenue,
           // What the sale leaves after the materials: negative when the materials cost more
@@ -159,4 +220,70 @@ export function cheapestSteps({ profile, mode = 'ask', craft = 'cheapest', sell 
     }
   }
   return rows.sort((a, b) => b.perPoint - a.perPoint)
+}
+
+// The cheapest set of rows that adds up to at least `goal` points. Each item/rarity offers only
+// its next listed tier, so a tier is never planned before the one under it. Greedy: take the best
+// profit / point on offer until the goal is met. The last pick usually overshoots, so at every
+// point along the way the plan could instead stop with the single row that covers all that is
+// left; the most profitable (cheapest) of those finishes is the plan.
+// Returns { rows (in pick order), points, profit, cost, revenue, attempts, parts, short }, where
+// `short` is the points still missing when the rows run out before the goal.
+export function planForGoal(rows, goal) {
+  const chains = new Map()
+  for (const r of rows) {
+    const key = `${r.job}|${r.rarity}`
+    if (!chains.has(key)) chains.set(key, [])
+    chains.get(key).push(r)
+  }
+  for (const chain of chains.values()) chain.sort((a, b) => a.to - b.to)
+  const next = new Map([...chains.keys()].map((key) => [key, 0]))
+  const offered = () => [...chains].map(([key, chain]) => chain[next.get(key)]).filter(Boolean)
+  const profitOf = (list) => list.reduce((sum, r) => sum + r.profit, 0)
+
+  const picked = []
+  let points = 0
+  let best = null
+  while (points < goal) {
+    const offer = offered()
+    if (!offer.length) break
+    // Stop here with the cheapest row that finishes the goal on its own
+    const finishers = offer.filter((r) => points + r.points >= goal)
+    if (finishers.length) {
+      const finish = finishers.reduce((a, b) => (b.profit > a.profit ? b : a))
+      const candidate = [...picked, finish]
+      if (!best || profitOf(candidate) > profitOf(best)) best = candidate
+    }
+    // Or carry on with the best profit / point
+    const pick = offer.reduce((a, b) => (b.perPoint > a.perPoint ? b : a))
+    picked.push(pick)
+    points += pick.points
+    next.set(`${pick.job}|${pick.rarity}`, next.get(`${pick.job}|${pick.rarity}`) + 1)
+  }
+  // Pure greedy reaching the goal is one of the candidates already; running out isn't
+  const chosen = best ?? picked
+  return summarise(chosen, goal)
+}
+
+function summarise(rows, goal) {
+  const total = (key) => rows.reduce((sum, r) => sum + r[key], 0)
+  const points = total('points')
+  // Shopping list: every row's materials merged by material and rarity, largest cost first
+  const merged = new Map()
+  for (const p of rows.flatMap((r) => r.parts)) {
+    const key = `${p.material}|${p.rarity}`
+    const same = merged.get(key)
+    if (same) same.quantity += p.quantity
+    else merged.set(key, { ...p })
+  }
+  return {
+    rows,
+    points,
+    profit: total('profit'),
+    cost: total('cost'),
+    revenue: total('revenue'),
+    attempts: total('attempts'),
+    parts: [...merged.values()].sort((a, b) => b.quantity * b.unit - a.quantity * a.unit),
+    short: Math.max(0, goal - points),
+  }
 }

@@ -26,14 +26,21 @@ const BOLTS = {
 export function itemName(job) {
   if (job.skill === 'Cooking') return job.name.replace(/^Cook /, 'Cooked ')
   if (job.skill === 'Woodcutting') return job.name === 'Tree' ? 'Logs' : `${job.name} logs`
+  if (job.drop) return job.drop.item
   return BOLTS[job.name] ?? job.name
 }
 
 // Highest milestone at or below `count` (0 if none): the tier a count has reached
 export const milestoneReached = (count) => MILESTONES.findLast((m) => m <= count) ?? 0
 
-// Jobs with their own collection log entry. Thieving stalls pay coins, not a logged item.
-export const hasLogItem = (job) => !job.stall
+// Jobs with their own collection log entry. Thieving stalls pay coins; the ones with a
+// `drop` log that drop instead (1 in `oneIn` successful steals).
+export const hasLogItem = (job) => !job.stall || !!job.drop
+
+// Chance per gather that a job logs one item of `rarityName`: the luck roll, and for a stall
+// drop also the 1 in `oneIn` chance that the steal drops anything
+export const logChance = (job, chances, rarityName) =>
+  (chances?.find((c) => c.name === rarityName)?.chance ?? 0) / (job.drop?.oneIn ?? 1)
 
 // Points from every milestone passed going from `before` to `after` collected
 export function pointsBetween(before, after, rarityName) {

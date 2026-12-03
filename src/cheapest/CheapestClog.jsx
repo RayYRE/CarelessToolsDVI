@@ -7,7 +7,7 @@ import { MILESTONES, formatMilestone } from '../game/collection.js'
 import { iconFor, skillIcon } from '../game/icons.js'
 import { SKILL_GROUPS } from '../game/jobs.js'
 import { RARITIES } from '../game/rarities.js'
-import { CRAFT_MODES, DEFAULT_TIER_RANGE, MARKET_FEE_BP, PRICE_MODES, SELL_MODES, cheapestSteps } from './costs.js'
+import { CRAFT_MODES, DEFAULT_TIER_RANGE, MARKET_FEE_BP, POINTS_MODE, PRICE_MODES, SELL_MODES, HOUSE_KINDS, cheapestSteps, housePointRates, planForGoal } from './costs.js'
 import { mergePrices, useFeedPrices } from './priceFeed.js'
 
 const LIMIT = 50
@@ -109,7 +109,13 @@ function Detail({ r, selling, sellInfo, modeInfo }) {
           </p>
         ) : (
           <>
-            <p className="detail-sub">At the {sellInfo.label.toLowerCase()} price</p>
+            <p className="detail-sub">
+              {sellInfo.id === POINTS_MODE
+                ? "At its house points × its kind's coins per point"
+                : r.saleFromPoints
+                ? `No ${sellInfo.label.toLowerCase()} price on the market, so priced from its house points`
+                : `At the ${sellInfo.label.toLowerCase()} price`}
+            </p>
             <Line label="Price each">{fmt(r.unitSale)}</Line>
             <Line label="Items crafted">{fmt(r.items)}</Line>
             <Line label="Gross">{fmt(gross)}</Line>
@@ -217,7 +223,41 @@ function TierRanges({ tiers, onChange }) {
 
 // Settings button with a pop-out for which market price materials are costed at, whether they
 // are bought or crafted, what the crafted items sell for, and which tiers each rarity lists
-function MarketSettings({ mode, craft, sell, tiers, onChange }) {
+// House points: price items with no market price from their house points, at each kind's
+// cheapest coins per point (or a number typed in)
+function HousePointSettings({ usePoints, pointsMode, rates, overrides, onChange }) {
+  return (
+    <fieldset className="house-points">
+      <legend>House points</legend>
+      <label className="check" title="Price items with no market price from their house points, at their kind's coins per point">
+        <input type="checkbox" checked={usePoints} onChange={() => onChange({ usePoints: !usePoints })} />
+        Sell crafted items with no market price at house points
+      </label>
+      <small className="hint-inline">Coins / pt blank = the cheapest ask per point on the market</small>
+      {HOUSE_KINDS.map((kind) => {
+        const r = rates[kind]
+        const auto = r.auto && r.rate !== null ? `${r.rate} (${r.rarity === 'Common' ? '' : `${r.rarity} `}${r.item})` : 'no price'
+        return (
+          <label key={kind} title={`Coins per ${kind} point. Blank uses the cheapest ${kind} points on the market: ${auto}`}>
+            {kind[0].toUpperCase() + kind.slice(1)} coins / pt
+            <input
+              type="number"
+              min={0}
+              step="any"
+              disabled={!usePoints && !pointsMode}
+              placeholder={r.auto && r.rate !== null ? String(r.rate) : 'no price'}
+              value={overrides[kind] ?? ''}
+              onChange={(e) => onChange({ pointRates: { ...overrides, [kind]: e.target.value } })}
+            />
+          </label>
+        )
+      })}
+    </fieldset>
+  )
+}
+
+function MarketSettings({ mode, craft, sell, tiers, usePoints, rates, overrides, onChange }) {
+  const pointsMode = sell === POINTS_MODE
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
 
@@ -292,6 +332,13 @@ function MarketSettings({ mode, craft, sell, tiers, onChange }) {
             ))}
           </fieldset>
           <TierRanges tiers={tiers} onChange={(next) => onChange({ tiers: next })} />
+          <HousePointSettings
+            usePoints={usePoints}
+            pointsMode={pointsMode}
+            rates={rates}
+            overrides={overrides}
+            onChange={onChange}
+          />
           </div>
         </div>
       )}
@@ -302,8 +349,14 @@ function MarketSettings({ mode, craft, sell, tiers, onChange }) {
 // Draft: the next collection log tiers you could craft, cheapest coins per point first,
 // priced from the market prices the userscript captures (Import tab).
 export default function CheapestClog({ profile }) {
-  const [settings, set] = usePersistentState('cheapest-clog', { skill: 'All', mode: 'ask', craft: 'cheapest', sell: 'bid', hidden: [] })
-  const { skill, mode, craft, sell, hidden } = settings
+  const [settings, set] = usePersistentState('cheapest-clog', { skill: 'All', mode: 'ask', craft: 'cheapest', sell: 'bid', hidden: [], goal: '' })
+  const { skill, craft, sell, hidden } = settings
+  // A saved material price that no longer exists (House points moved to selling only) falls back to Ask
+  const mode = PRICE_MODES.some((m) => m.id === settings.mode) ? settings.mode : PRICE_MODES[0].id
+  const usePoints = settings.usePoints ?? true
+  const overrides = useMemo(() => settings.pointRates ?? {}, [settings.pointRates])
+  // Points to gain: blank lists the cheapest tiers, a number plans the cheapest way to that many
+  const goal = Math.max(0, Math.floor(Number(settings.goal)) || 0)
   // Lowest and highest tier listed per rarity (older saves are converted on the fly)
   const tiers = useMemo(() => tiersFrom(settings), [settings])
   const setSkill = (s) => set({ skill: s })
@@ -333,14 +386,30 @@ export default function CheapestClog({ profile }) {
   const selling = sell !== 'off'
   const sellInfo = SELL_MODES.find((m) => m.id === sell) ?? SELL_MODES[0]
 
+  // Coins per house point of each kind, for pricing crafted items' sales
+  const pointRates = useMemo(() => (prices ? housePointRates(prices, overrides) : null), [prices, overrides])
   const rows = useMemo(
-    () => (hasPrices && !missingAverage ? cheapestSteps({ profile: { ...profile, prices }, mode, craft, sell, tiers }) : []),
-    [profile, prices, hasPrices, mode, craft, sell, tiers, missingAverage],
+    () =>
+      hasPrices && !missingAverage
+        ? cheapestSteps({
+            profile: { ...profile, prices },
+            mode,
+            craft,
+            sell,
+            tiers,
+            // Selling at House points always uses the rates; other sell prices only for missing items
+            sellRates: usePoints || sell === POINTS_MODE ? pointRates : null,
+          })
+        : [],
+    [profile, prices, hasPrices, mode, craft, sell, tiers, missingAverage, usePoints, pointRates],
   )
   // Rows removed with the X, remembered per tier so the next tier of an item still shows up
   const rowKey = (r) => `${r.job}|${r.rarity}|${r.to}`
   const visible = rows.filter((r) => (skill === 'All' || r.skill === skill) && !hidden.includes(rowKey(r)))
-  const shown = visible.slice(0, LIMIT)
+  const plan = useMemo(() => (goal > 0 ? planForGoal(visible, goal) : null), [visible, goal])
+  const shown = plan ? plan.rows : visible.slice(0, LIMIT)
+  // Running points total down a goal plan
+  const runningPoints = plan ? plan.rows.reduce((list, r) => [...list, (list.at(-1) ?? 0) + r.points], []) : []
   const hiddenCount = rows.filter((r) => (skill === 'All' || r.skill === skill) && hidden.includes(rowKey(r))).length
 
   if (!hasPrices) {
@@ -367,11 +436,23 @@ export default function CheapestClog({ profile }) {
             ...SKILL_GROUPS.Processing.map((s) => ({ value: s, label: s, icon: skillIcon(s) })),
           ]}
         />
+        <label title="Plan the cheapest set of tiers that earns at least this many collection points. Leave blank to list the cheapest tiers instead.">
+          Points to gain
+          <input
+            type="number"
+            min={1}
+            placeholder="none"
+            value={settings.goal ?? ''}
+            onChange={(e) => set({ goal: e.target.value })}
+          />
+        </label>
       </section>
 
       <section className="panel">
         <div className="panel-header">
-          <h2>Cheapest collection log ({shown.length} steps)</h2>
+          <h2>
+            {plan ? `Cheapest way to +${fmt(goal)} points` : 'Cheapest collection log'} ({shown.length} steps)
+          </h2>
           <div className="chips">
             {hiddenCount > 0 && (
               <button
@@ -383,21 +464,76 @@ export default function CheapestClog({ profile }) {
                 Restore removed ({hiddenCount})
               </button>
             )}
-            <MarketSettings mode={mode} craft={craft} sell={sell} tiers={tiers} onChange={set} />
+            <MarketSettings
+              mode={mode}
+              craft={craft}
+              sell={sell}
+              tiers={tiers}
+              usePoints={usePoints}
+              rates={pointRates}
+              overrides={overrides}
+              onChange={set}
+            />
           </div>
         </div>
         <p className="hint">
           Prices from {prices.capturedAt ? new Date(prices.capturedAt).toLocaleString() : 'unknown time'} (
           {prices.source === 'market' ? 'live market' : 'public price feed'}
           {!imported && <>, because no prices are imported: see the <a href="#import">Import tab</a></>}). Materials are costed at the {modeInfo.label.toLowerCase()} price
-          ({modeInfo.hint.toLowerCase()}); {craftInfo.hint.toLowerCase()}. ⓘ marks a material with no market
-          price at this setting, costed at its craft price.
+          ({modeInfo.hint.toLowerCase()}); {craftInfo.hint.toLowerCase()}.
+          {usePoints && selling && sell !== POINTS_MODE
+            ? ' Crafted items with no market price are sold at their house points × the coins per point in Settings.'
+            : ''}{' '}
+          ⓘ marks a material with no price at this setting, costed at its craft price.
           {selling
             ? ` Crafted items are sold at the ${sellInfo.label.toLowerCase()} price after the ${(prices.taxBp ?? MARKET_FEE_BP) / 100}% market fee. Profit is the sale minus the materials' cost, and profit / point divides that by the points.`
             : " Selling is off, so profit / point is just the materials' cost per point, as a loss."}
           {missingAverage && ' The averages come from the price feed, which has not loaded.'} Gathering is not
           priced yet.
         </p>
+        {plan && (
+          <>
+            <div className="result">
+              <div className="stat">
+                <span>Collection points</span>
+                <strong>+{fmt(plan.points)}</strong>
+              </div>
+              <div className="stat">
+                <span>{selling ? 'Profit' : 'Cost'}</span>
+                <strong className={selling ? tone(plan.profit) : undefined}>
+                  {fmt(selling ? plan.profit : plan.cost)}
+                </strong>
+              </div>
+              {selling && (
+                <div className="stat">
+                  <span>Materials / sales</span>
+                  <strong>
+                    {fmt(plan.cost)} / {fmt(plan.revenue)}
+                  </strong>
+                </div>
+              )}
+              <div className="stat">
+                <span>Actions</span>
+                <strong>{fmt(plan.attempts)}</strong>
+              </div>
+            </div>
+            {plan.short > 0 && (
+              <p className="hint warn">
+                {fmt(plan.short)} points short: every listed tier is in the plan. Raise Max in Settings → Tiers per
+                rarity (Next tier only lists one tier per item), switch rarities back on, or restore removed rows.
+              </p>
+            )}
+            {plan.parts.length > 0 && (
+              <p className="plan-cost">
+                <span>Shopping list</span> <Materials parts={plan.parts} priceLabel={modeInfo.label.toLowerCase()} />
+              </p>
+            )}
+            <p className="hint">
+              Rows are in the order they were picked: the best profit / point first, with each item's tiers in
+              order. The last row is the cheapest one that finishes the goal, so the total may run a little past it.
+            </p>
+          </>
+        )}
         <div className="table-wrap">
           <table className="align-center">
             <thead>
@@ -474,7 +610,10 @@ export default function CheapestClog({ profile }) {
                         )}
                       </td>
                       <td className={`strong-cell ${tone(r.perPoint) ?? ''}`}>{fmt(r.perPoint)}</td>
-                      <td>{r.points}</td>
+                      <td>
+                        {r.points}
+                        {plan && <small className="hint-inline" title="Running total"> ({fmt(runningPoints[shown.indexOf(r)])})</small>}
+                      </td>
                       <td className="cost-cell left">
                         <Materials parts={r.parts} priceLabel={modeInfo.label.toLowerCase()} />
                       </td>
