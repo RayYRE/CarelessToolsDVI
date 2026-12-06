@@ -13,10 +13,10 @@ const SIMULATION_RUNS = 10000
 // Chance before any bonuses, when going from +level to +(level + 1)
 export const baseChance = (level) => Math.max(BASE_CHANCE_FLOOR, 1 - level * CHANCE_LOST_PER_LEVEL)
 
-// Enhance odds (%) split into its sources, matching the stats screen
+// Enhance odds (%) split into its sources, in the stats screen's order (level first)
 export const enhanceOddsSources = (user) => ({
-  Home: ODDS_PER_LECTERN_LEVEL * user.lecternLevel,
   'Enhancing level': ODDS_PER_ENHANCING_LEVEL * (user.enhancingLevel - 1),
+  Home: ODDS_PER_LECTERN_LEVEL * user.lecternLevel,
   Masteries: ODDS_PER_MASTERY_POINT * user.masteryPoints,
 })
 
