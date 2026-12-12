@@ -23,6 +23,24 @@ const Line = ({ label, children, strong }) => (
   </div>
 )
 
+// Materials as chips with how many of each
+function MaterialList({ parts }) {
+  return (
+    <div className="mat-list">
+      {parts.map((p) => (
+        <span key={`${p.rarity}|${p.material}`} className="mat-chip">
+          <Icon src={iconFor(p.material)} size={16} />
+          <b>{fmt(p.quantity)}</b>
+          <span className={p.rarity === 'Common' ? undefined : `rarity-${p.rarity.toLowerCase()}`} title={`${p.rarity} ${p.material}`}>
+            {p.material}
+          </span>
+          {p.noPrice && <small>no price</small>}
+        </span>
+      ))}
+    </div>
+  )
+}
+
 // The cards shown when a row is opened: what the materials cost, what the crafted items sell
 // for, and what the step gives
 function Detail({ r, selling, sellInfo, modeInfo, onRemove }) {
@@ -196,7 +214,7 @@ function TierRanges({ tiers, onChange }) {
 
 // House points: sell crafted items with no market price at their house points, at each kind's
 // cheapest coins per point (or a number typed in)
-function HousePointSettings({ usePoints, pointsMode, rates, overrides, onChange }) {
+function HousePointSettings({ usePoints, capAtEssence, pointsMode, rates, overrides, onChange }) {
   return (
     <section className="panel side-card">
       <h3 className="label">House points</h3>
@@ -204,23 +222,31 @@ function HousePointSettings({ usePoints, pointsMode, rates, overrides, onChange 
         <input type="checkbox" checked={usePoints} onChange={() => onChange({ usePoints: !usePoints })} />
         Sell unpriced items at house points
       </label>
+      <label className="check" title="House essence counts as a point of any kind, so no kind's market rate goes above its price">
+        <input type="checkbox" checked={capAtEssence} onChange={() => onChange({ capAtEssence: !capAtEssence })} />
+        Cap at House essence price
+      </label>
       <div className="rate-grid">
-        {HOUSE_KINDS.map((kind) => {
+        {[...HOUSE_KINDS, 'essence'].map((kind) => {
           const r = rates[kind]
           const from = r.auto && r.rate !== null ? `${r.rarity === 'Common' ? '' : `${r.rarity} `}${r.item}` : null
-          const name = kind[0].toUpperCase() + kind.slice(1)
+          const name = kind === 'essence' ? 'House essence' : kind[0].toUpperCase() + kind.slice(1)
           return (
             <Fragment key={kind}>
               <span>
                 {name}
-                {from && <small className="hint-inline"> · {from}</small>}
+                {from && kind !== 'essence' && <small className="hint-inline"> · {from}</small>}
               </span>
               <input
                 type="number"
                 min={0}
                 step="any"
                 aria-label={`${name} coins per point`}
-                title={`Coins per ${kind} point. Blank uses the cheapest ${kind} points on the market${from ? `: ${r.rate} (${from})` : ''}`}
+                title={
+                  kind === 'essence'
+                    ? 'Coins per House essence, one point of any kind. Blank uses its market ask'
+                    : `Coins per ${kind} point. Blank uses the cheapest ${kind} points on the market${from ? `: ${r.rate} (${from})` : ''}`
+                }
                 disabled={!usePoints && !pointsMode}
                 placeholder={r.auto && r.rate !== null ? String(r.rate) : 'no price'}
                 value={overrides[kind] ?? ''}
@@ -230,7 +256,7 @@ function HousePointSettings({ usePoints, pointsMode, rates, overrides, onChange 
           )
         })}
       </div>
-      <p>Coins per point. Blank = the cheapest ask per point on the market, rounded down.</p>
+      <p>Coins per point. Blank = the cheapest ask per point on the market, rounded down. A typed number is used as it is.</p>
     </section>
   )
 }
@@ -260,7 +286,7 @@ const SHORT = { avg7d: '7d avg', avg30d: '30d avg', off: "Don't sell", points: '
 const withShort = (modes) => modes.map((m) => ({ ...m, short: SHORT[m.id] ?? m.label }))
 
 // The sidebar: prices for buying and selling, buy or craft, house points and tier ranges
-function SettingsSidebar({ mode, craft, sell, tiers, usePoints, rates, overrides, taxBp, onChange }) {
+function SettingsSidebar({ mode, craft, sell, tiers, usePoints, capAtEssence, rates, overrides, taxBp, onChange }) {
   return (
     <aside className="sidebar">
       <section className="panel side-card">
@@ -287,6 +313,7 @@ function SettingsSidebar({ mode, craft, sell, tiers, usePoints, rates, overrides
 
       <HousePointSettings
         usePoints={usePoints}
+        capAtEssence={capAtEssence}
         pointsMode={sell === POINTS_MODE}
         rates={rates}
         overrides={overrides}
@@ -305,6 +332,7 @@ export default function CheapestClog({ profile }) {
   // A saved material price that no longer exists (House points moved to selling only) falls back to Ask
   const mode = PRICE_MODES.some((m) => m.id === settings.mode) ? settings.mode : PRICE_MODES[0].id
   const usePoints = settings.usePoints ?? true
+  const capAtEssence = settings.capAtEssence ?? true
   const overrides = useMemo(() => settings.pointRates ?? {}, [settings.pointRates])
   // List the cheapest tiers, or plan to a points goal (older saves with a goal open on the plan)
   const view = settings.view ?? (Number(settings.goal) > 0 ? 'plan' : 'list')
@@ -337,7 +365,10 @@ export default function CheapestClog({ profile }) {
   const sellInfo = SELL_MODES.find((m) => m.id === sell) ?? SELL_MODES[0]
 
   // Coins per house point of each kind, for pricing crafted items' sales
-  const pointRates = useMemo(() => (prices ? housePointRates(prices, overrides) : null), [prices, overrides])
+  const pointRates = useMemo(
+    () => (prices ? housePointRates(prices, overrides, undefined, capAtEssence) : null),
+    [prices, overrides, capAtEssence],
+  )
   const rows = useMemo(
     () =>
       hasPrices && !missingAverage
@@ -437,6 +468,7 @@ export default function CheapestClog({ profile }) {
           sell={sell}
           tiers={tiers}
           usePoints={usePoints}
+          capAtEssence={capAtEssence}
           rates={pointRates}
           overrides={overrides}
           taxBp={prices.taxBp ?? MARKET_FEE_BP}
@@ -495,21 +527,13 @@ export default function CheapestClog({ profile }) {
                       {fmt(plan.cost)} coins at the {modeInfo.label.toLowerCase()} price
                     </span>
                   </div>
-                  <div className="mat-list">
-                    {plan.parts.map((p) => (
-                      <span key={`${p.rarity}|${p.material}`} className="mat-chip">
-                        <Icon src={iconFor(p.material)} size={16} />
-                        <b>{fmt(p.quantity)}</b>
-                        <span className={p.rarity === 'Common' ? undefined : `rarity-${p.rarity.toLowerCase()}`} title={`${p.rarity} ${p.material}`}>
-                          {p.material}
-                        </span>
-                        <small>
-                          {p.how === 'make' ? 'made' : 'buy'}
-                          {p.noPrice && ' · no price'}
-                        </small>
-                      </span>
-                    ))}
-                  </div>
+                  <MaterialList parts={plan.parts} />
+                  {plan.crafts.length > 0 && (
+                    <>
+                      <h3 className="label mat-heading">Craft materials (raw materials included above)</h3>
+                      <MaterialList parts={plan.crafts} />
+                    </>
+                  )}
                 </section>
               )}
             </>
