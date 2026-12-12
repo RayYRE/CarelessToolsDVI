@@ -1344,6 +1344,11 @@ fieldset.tier-ranges {
   gap: 8px;
 }
 
+/* A second list under the first, in the same panel */
+.mat-heading {
+  margin: 16px 0 8px;
+}
+
 .mat-chip {
   display: inline-flex;
   align-items: center;

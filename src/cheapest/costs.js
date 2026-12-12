@@ -46,6 +46,8 @@ const priceOf = (prices, item, rarity, mode, rates = null) =>
 // House points: every item pays into one of these kinds, each rarity step worth 3 times more
 export const HOUSE_KINDS = ['stone', 'wood', 'fish', 'crop', 'hide']
 const HOUSE_RARITY_STEP = 3
+// One House essence is spent as one point of any kind
+export const HOUSE_ESSENCE = 'House essence'
 
 // { kind, points } one item of this rarity converts to, rounded down as the game does for a
 // single item, or null if it gives none
@@ -58,9 +60,10 @@ export function housePoints(item, rarity) {
 
 // Coins per house point of each kind: the cheapest way to buy that kind's points on the market
 // (ask price ÷ points, over every item and rarity with a price), unless `overrides` sets a number.
-// Rates are rounded down to whole coins. Returns { kind: { rate, item, rarity, auto } }; rate is
-// null when nothing prices it.
-export function housePointRates(prices, overrides = {}, mode = POINTS_RATE_BASIS) {
+// With `capAtEssence`, no market rate is above the price of a House essence (typed numbers stand).
+// Rates are rounded down to whole coins. Returns { kind: { rate, item, rarity, auto } }, plus the
+// same under `essence` for House essence itself; rate is null when nothing prices it.
+export function housePointRates(prices, overrides = {}, mode = POINTS_RATE_BASIS, capAtEssence = true) {
   const rates = Object.fromEntries(HOUSE_KINDS.map((kind) => [kind, { rate: null, auto: true }]))
   for (const [item, byRarity] of Object.entries(prices.items)) {
     for (const rarity of Object.keys(byRarity)) {
@@ -72,6 +75,18 @@ export function housePointRates(prices, overrides = {}, mode = POINTS_RATE_BASIS
     }
   }
   for (const kind of HOUSE_KINDS) if (rates[kind].rate !== null) rates[kind].rate = Math.floor(rates[kind].rate)
+
+  const typed = parseFloat(overrides.essence)
+  const price = priceOf(prices, HOUSE_ESSENCE, 'Common', mode)
+  const essence = typed > 0 ? { rate: Math.floor(typed), auto: false } : { rate: price, auto: true }
+  if (essence.rate !== null) Object.assign(essence, { item: HOUSE_ESSENCE, rarity: 'Common' })
+  rates.essence = essence
+  if (capAtEssence && essence.rate !== null) {
+    for (const kind of HOUSE_KINDS) {
+      if (rates[kind].rate === null || essence.rate < rates[kind].rate) rates[kind] = { ...essence, auto: true }
+    }
+  }
+
   for (const kind of HOUSE_KINDS) {
     const set = parseFloat(overrides[kind])
     if (set > 0) rates[kind] = { rate: Math.floor(set), auto: false }
@@ -95,7 +110,8 @@ export const CRAFT_MODES = [
 
 // What one unit of an item costs, buying it at the chosen price or making it from its own recipe
 // (a Steel bar can be bought, or smelted from Iron and Coal), as `craft` allows.
-// Returns { cost, how: 'buy' | 'make', noPrice } or null when it can't be had. `noPrice` is true when
+// Returns { cost, how: 'buy' | 'make', noPrice, inputs } (`inputs`: what making one takes, each
+// priced the same way) or null when it can't be had. `noPrice` is true when
 // the item (or something it is made from) has no market price in this mode, so its craft price is
 // used instead. `seen` stops recipe loops.
 export function unitCost(prices, item, rarity, mode = 'ask', craft = 'cheapest', seen = new Set()) {
@@ -104,6 +120,7 @@ export function unitCost(prices, item, rarity, mode = 'ask', craft = 'cheapest',
   const buy = priceOf(prices, item, rarity, mode)
   let make = null
   let makeNoPrice = false
+  const inputs = []
   // Buy only still crafts when there is nothing to buy
   if (RECIPES[item] && (craft !== 'buy' || buy === null)) {
     seen.add(id)
@@ -114,16 +131,17 @@ export function unitCost(prices, item, rarity, mode = 'ask', craft = 'cheapest',
         total = null
         break
       }
+      inputs.push({ ...m, unit: part.cost, how: part.how, noPrice: part.noPrice, inputs: part.inputs })
       total += part.cost * m.quantity
       makeNoPrice ||= part.noPrice
     }
     seen.delete(id)
     make = total
   }
-  if (craft === 'make' && make !== null) return { cost: make, how: 'make', noPrice: makeNoPrice }
+  if (craft === 'make' && make !== null) return { cost: make, how: 'make', noPrice: makeNoPrice, inputs }
   if (buy !== null && (make === null || buy <= make)) return { cost: buy, how: 'buy', noPrice: false }
   if (make === null) return null
-  return { cost: make, how: 'make', noPrice: buy === null || makeNoPrice }
+  return { cost: make, how: 'make', noPrice: buy === null || makeNoPrice, inputs }
 }
 
 // Which tiers each rarity lists when nothing is set: just the next one
@@ -185,7 +203,7 @@ export function cheapestSteps({ profile, mode = 'ask', craft = 'cheapest', sell 
           const unit = unitOf(m.material, m.rarity)
           if (!unit) return null
           cost += unit.cost * m.quantity
-          parts.push({ ...m, unit: unit.cost, how: unit.how, noPrice: unit.noPrice })
+          parts.push({ ...m, unit: unit.cost, how: unit.how, noPrice: unit.noPrice, inputs: unit.inputs })
         }
         // Every item crafted can be sold; with no price in this mode the sale just isn't counted
         const marketSale = sell === 'off' || sell === POINTS_MODE ? null : priceOf(prices, item, rarity.name, sell)
@@ -227,8 +245,8 @@ export function cheapestSteps({ profile, mode = 'ask', craft = 'cheapest', sell 
 // profit / point on offer until the goal is met. The last pick usually overshoots, so at every
 // point along the way the plan could instead stop with the single row that covers all that is
 // left; the most profitable (cheapest) of those finishes is the plan.
-// Returns { rows (in pick order), points, profit, cost, revenue, attempts, parts, short }, where
-// `short` is the points still missing when the rows run out before the goal.
+// Returns { rows (in pick order), points, profit, cost, revenue, attempts, parts, crafts, short },
+// where `parts` is what to buy, `crafts` the materials to make from those first, and `short` is the points still missing when the rows run out before the goal.
 export function planForGoal(rows, goal) {
   const chains = new Map()
   for (const r of rows) {
@@ -268,14 +286,20 @@ export function planForGoal(rows, goal) {
 function summarise(rows, goal) {
   const total = (key) => rows.reduce((sum, r) => sum + r[key], 0)
   const points = total('points')
-  // Shopping list: every row's materials merged by material and rarity, largest cost first
-  const merged = new Map()
-  for (const p of rows.flatMap((r) => r.parts)) {
-    const key = `${p.material}|${p.rarity}`
-    const same = merged.get(key)
-    if (same) same.quantity += p.quantity
-    else merged.set(key, { ...p })
+  // Shopping list: every row's materials merged by material and rarity, largest cost first. A
+  // material made rather than bought is listed under `crafts`, and what it takes joins the list.
+  const bought = new Map()
+  const made = new Map()
+  const add = (part, quantity) => {
+    const list = part.how === 'make' ? made : bought
+    const key = `${part.material}|${part.rarity}`
+    const same = list.get(key)
+    if (same) same.quantity += quantity
+    else list.set(key, { ...part, quantity })
+    if (part.how === 'make') for (const input of part.inputs) add(input, input.quantity * quantity)
   }
+  for (const p of rows.flatMap((r) => r.parts)) add(p, p.quantity)
+  const byCost = (list) => [...list.values()].sort((a, b) => b.quantity * b.unit - a.quantity * a.unit)
   return {
     rows,
     points,
@@ -283,7 +307,8 @@ function summarise(rows, goal) {
     cost: total('cost'),
     revenue: total('revenue'),
     attempts: total('attempts'),
-    parts: [...merged.values()].sort((a, b) => b.quantity * b.unit - a.quantity * a.unit),
+    parts: byCost(bought),
+    crafts: byCost(made),
     short: Math.max(0, goal - points),
   }
 }
