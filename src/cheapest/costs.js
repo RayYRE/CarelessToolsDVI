@@ -283,16 +283,23 @@ export function planForGoal(rows, goal) {
   return summarise(chosen, goal)
 }
 
-function summarise(rows, goal) {
-  const total = (key) => rows.reduce((sum, r) => sum + r[key], 0)
-  const points = total('points')
-  // Shopping list: every row's materials merged by material and rarity, largest cost first. A
-  // material made rather than bought is listed under `crafts`, and what it takes joins the list.
+// Shopping list: every row's materials merged by material and rarity, largest cost first. A
+// material made rather than bought is listed under `crafts`, and what it takes joins the list.
+// What `owned` ({ item: { Rarity: qty } }) already holds is left out: an owned crafted material
+// also drops what making it would take.
+// Returns { parts, crafts, cost (of the parts) }.
+export function shoppingList(rows, owned = {}) {
+  const used = new Map()
   const bought = new Map()
   const made = new Map()
   const add = (part, quantity) => {
     const list = part.how === 'make' ? made : bought
     const key = `${part.material}|${part.rarity}`
+    const taken = used.get(key) ?? 0
+    const fromStock = Math.min(quantity, Math.max(0, (owned[part.material]?.[part.rarity] ?? 0) - taken))
+    used.set(key, taken + fromStock)
+    quantity -= fromStock
+    if (quantity <= 0) return
     const same = list.get(key)
     if (same) same.quantity += quantity
     else list.set(key, { ...part, quantity })
@@ -300,6 +307,14 @@ function summarise(rows, goal) {
   }
   for (const p of rows.flatMap((r) => r.parts)) add(p, p.quantity)
   const byCost = (list) => [...list.values()].sort((a, b) => b.quantity * b.unit - a.quantity * a.unit)
+  const parts = byCost(bought)
+  return { parts, crafts: byCost(made), cost: parts.reduce((sum, p) => sum + p.quantity * p.unit, 0) }
+}
+
+function summarise(rows, goal) {
+  const total = (key) => rows.reduce((sum, r) => sum + r[key], 0)
+  const points = total('points')
+  const { parts, crafts } = shoppingList(rows)
   return {
     rows,
     points,
@@ -307,8 +322,8 @@ function summarise(rows, goal) {
     cost: total('cost'),
     revenue: total('revenue'),
     attempts: total('attempts'),
-    parts: byCost(bought),
-    crafts: byCost(made),
+    parts,
+    crafts,
     short: Math.max(0, goal - points),
   }
 }
