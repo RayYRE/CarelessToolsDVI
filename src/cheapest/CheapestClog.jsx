@@ -7,7 +7,7 @@ import { MILESTONES, formatMilestone } from '../game/collection.js'
 import { iconFor } from '../game/icons.js'
 import { SKILL_GROUPS } from '../game/jobs.js'
 import { RARITIES } from '../game/rarities.js'
-import { CRAFT_MODES, DEFAULT_TIER_RANGE, MARKET_FEE_BP, POINTS_MODE, PRICE_MODES, SELL_MODES, HOUSE_KINDS, cheapestSteps, housePointRates, planForGoal } from './costs.js'
+import { CRAFT_MODES, DEFAULT_TIER_RANGE, MARKET_FEE_BP, POINTS_MODE, PRICE_MODES, SELL_MODES, HOUSE_KINDS, cheapestSteps, housePointRates, planForGoal, shoppingList } from './costs.js'
 import { mergePrices, useFeedPrices } from './priceFeed.js'
 
 const LIMIT = 50
@@ -389,6 +389,11 @@ export default function CheapestClog({ profile }) {
   const visible = rows.filter((r) => (skill === 'All' || r.skill === skill) && !hidden.includes(rowKey(r)))
   const plan = goal > 0 ? planForGoal(visible, goal) : null
   const shown = plan ? plan.rows : visible.slice(0, LIMIT)
+  // The shopping list can leave out what's already in storage (imported with the userscript)
+  const inventory = profile.inventory?.items ?? {}
+  const hasInventory = Object.keys(inventory).length > 0
+  const skipOwned = hasInventory && Boolean(settings.skipOwned)
+  const shopping = plan ? shoppingList(plan.rows, skipOwned ? inventory : {}) : null
   // Running points total down a goal plan
   const runningPoints = plan ? plan.rows.reduce((list, r) => [...list, (list.at(-1) ?? 0) + r.points], []) : []
   const hiddenCount = rows.filter((r) => (skill === 'All' || r.skill === skill) && hidden.includes(rowKey(r))).length
@@ -524,14 +529,31 @@ export default function CheapestClog({ profile }) {
                   <div className="card-head">
                     <h2>Shopping list</h2>
                     <span>
-                      {fmt(plan.cost)} coins at the {modeInfo.label.toLowerCase()} price
+                      {fmt(shopping.cost)} coins at the {modeInfo.label.toLowerCase()} price
                     </span>
                   </div>
-                  <MaterialList parts={plan.parts} />
-                  {plan.crafts.length > 0 && (
+                  <label
+                    className="check"
+                    title={
+                      hasInventory
+                        ? 'Subtract what your bank, pack, overflow and home bank held at the last import'
+                        : 'No storage imported: install the latest userscript and import on the Import tab'
+                    }
+                  >
+                    <input
+                      type="checkbox"
+                      checked={skipOwned}
+                      disabled={!hasInventory}
+                      onChange={() => set({ skipOwned: !skipOwned })}
+                    />
+                    Exclude what I already have
+                  </label>
+                  <MaterialList parts={shopping.parts} />
+                  {skipOwned && !shopping.parts.length && <p className="hint">Nothing to buy: your storage covers it.</p>}
+                  {shopping.crafts.length > 0 && (
                     <>
                       <h3 className="label mat-heading">Craft materials (raw materials included above)</h3>
-                      <MaterialList parts={plan.crafts} />
+                      <MaterialList parts={shopping.crafts} />
                     </>
                   )}
                 </section>
