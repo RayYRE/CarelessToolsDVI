@@ -388,14 +388,19 @@ export default function CheapestClog({ profile }) {
   const rowKey = (r) => `${r.job}|${r.rarity}|${r.to}`
   const visible = rows.filter((r) => (skill === 'All' || r.skill === skill) && !hidden.includes(rowKey(r)))
   const plan = goal > 0 ? planForGoal(visible, goal) : null
-  const shown = plan ? plan.rows : visible.slice(0, LIMIT)
+  // With All skills, a plan can be grouped by skill; the sort is stable, so each skill keeps pick order
+  const bySkill = Boolean(plan) && skill === 'All' && Boolean(settings.bySkill)
+  const planRows = bySkill
+    ? [...plan.rows].sort((a, b) => SKILL_GROUPS.Processing.indexOf(a.skill) - SKILL_GROUPS.Processing.indexOf(b.skill))
+    : plan?.rows
+  const shown = plan ? planRows : visible.slice(0, LIMIT)
   // The shopping list can leave out what's already in storage (imported with the userscript)
   const inventory = profile.inventory?.items ?? {}
   const hasInventory = Object.keys(inventory).length > 0
   const skipOwned = hasInventory && Boolean(settings.skipOwned)
   const shopping = plan ? shoppingList(plan.rows, skipOwned ? inventory : {}) : null
   // Running points total down a goal plan
-  const runningPoints = plan ? plan.rows.reduce((list, r) => [...list, (list.at(-1) ?? 0) + r.points], []) : []
+  const runningPoints = plan ? planRows.reduce((list, r) => [...list, (list.at(-1) ?? 0) + r.points], []) : []
   const hiddenCount = rows.filter((r) => (skill === 'All' || r.skill === skill) && hidden.includes(rowKey(r))).length
   const seconds = plan ? plan.rows.reduce((sum, r) => sum + (r.seconds ?? 0), 0) : 0
 
@@ -566,8 +571,21 @@ export default function CheapestClog({ profile }) {
               <h2>{plan ? `Plan · ${shown.length} steps` : `Cheapest tiers · top ${Math.min(LIMIT, visible.length)}`}</h2>
               <span className="chips">
                 <span className="hint-inline">
-                  {plan ? 'In pick order · running points in brackets' : 'Best profit per point first'}
+                  {plan
+                    ? `${bySkill ? 'Grouped by skill' : 'Best value first'} · running points in brackets`
+                    : 'Best profit per point first'}
                 </span>
+                {plan && skill === 'All' && (
+                  <Segmented
+                    label="Plan order"
+                    options={[
+                      { id: false, label: 'Best value first' },
+                      { id: true, label: 'By skill' },
+                    ]}
+                    value={bySkill}
+                    onChange={(id) => set({ bySkill: id })}
+                  />
+                )}
                 {hiddenCount > 0 && (
                   <button type="button" className="chip" title="Show the rows you removed again" onClick={() => set({ hidden: [] })}>
                     Restore removed ({hiddenCount})
@@ -665,7 +683,7 @@ export default function CheapestClog({ profile }) {
             </div>
             <p className="hint">
               {plan
-                ? 'Picked by best profit per point, each item’s tiers in order. The last row is the cheapest one that finishes the goal, so the total can run a little past it.'
+                ? 'Picked by best profit per point, each item’s tiers in order. The last pick is the cheapest one that finishes the goal, so the total can run a little past it.'
                 : 'Click a row for its materials, sale and result. Gathering is not priced yet.'}
             </p>
             {!shown.length && <p className="hint">Nothing priced for this skill yet.</p>}
