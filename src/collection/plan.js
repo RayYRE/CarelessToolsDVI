@@ -1,4 +1,4 @@
-import { expectedMultiplier, levelForXp, walk, xpPerAction } from '../core/xp.js'
+import { expectedMultiplier, levelForXp, jobXp, walk, xpPerAction } from '../core/xp.js'
 import {
   MILESTONES,
   hasLogItem,
@@ -131,7 +131,7 @@ export function tierStep(job, rarity, collected, xp, xpGain, speed, gather, targ
   }
   if (isGathering(job.skill)) return gatherStep(job, rarity, collected, index, xp, xpGain, speed, gather)
   const items = MILESTONES[index] - collected
-  const perItem = xpPerAction(job.xp, rarity.multiplier, xpGain)
+  const perItem = jobXp(job, rarity.multiplier, xpGain)
   const xpGained = items * perItem
   // Failed attempts (burns) don't count toward the log, so walk the extra attempts
   const run = walk(job, xp, xp + xpGained, perItem, Infinity, speed)
@@ -371,7 +371,7 @@ function searchProcessing({ skills, collection, inventory, off = {}, maxSteps })
 
     const { job, item, rarity, step } = best
     for (const m of step.materials) stock[key(m.material, m.rarity)] -= m.quantity
-    stock[key(item, rarity.name)] = (stock[key(item, rarity.name)] ?? 0) + step.items
+    stock[key(item, rarity.name)] = (stock[key(item, rarity.name)] ?? 0) + step.items * (job.makes ?? 1)
     counts[key(item, rarity.name)] = step.to
     xps[job.skill] += step.xpGained
     steps.push({ job: job.name, rarity: rarity.name, to: step.to })

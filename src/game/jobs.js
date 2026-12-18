@@ -21,6 +21,9 @@ const WOODS = ['', 'Oak', 'Willow', 'Maple', 'Yew', 'Magic']
 // falling linearly to 0 at level `never`; stun = extra seconds lost per failure
 const job = (skill, category, level, name, xp, time, fail) => ({ skill, category, level, name, xp, time, fail })
 
+// Gear made by upgrading a lower piece of the same rarity. Its XP is flat: no rarity or XP gain bonus
+const upgrade = (skill, category, level, name, xp, time) => ({ ...job(skill, category, level, name, xp, time), upgrade: true })
+
 // Cooking: burns 30% at the job's level, never 25 levels later
 const burns = (level) => ({ chance: 30, never: level + 25, stun: 0 })
 const caught = (chance, never, stun) => ({ chance, never, stun })
@@ -163,4 +166,36 @@ export const JOBS = [
   job('Crafting', 'Grimoires', 50, 'Gilded grimoire', 230, 4.2),
   job('Crafting', 'Grimoires', 75, 'Voidweave grimoire', 560, 4.2),
   job('Crafting', 'Grimoires', 90, 'Wightweave grimoire', 1200, 4.8),
+  // Added later, so they sit at the end. `makes`: items per craft; the collection log counts the craft once
+  job('Crafting', 'Flasks', 1, 'Bronze flask', 33, 3.6),
+  job('Crafting', 'Flasks', 15, 'Iron flask', 43, 3.6),
+  job('Crafting', 'Flasks', 30, 'Steel flask', 99, 3.6),
+  job('Crafting', 'Flasks', 60, 'Cobalt flask', 256, 3.6),
+  job('Crafting', 'Flasks', 85, 'Meteoric flask', 568, 3.6),
+  { ...job('Smithing', 'Whetstones', 30, 'Steel whetstone', 120, 9), makes: 10 },
+  { ...job('Smithing', 'Whetstones', 60, 'Cobalt whetstone', 360, 9), makes: 10 },
+  { ...job('Smithing', 'Whetstones', 85, 'Meteoric whetstone', 840, 9), makes: 10 },
+  { ...job('Fletching', 'Arrows', 45, 'Maple arrows', 165, 9), makes: 10 },
+  { ...job('Fletching', 'Arrows', 60, 'Yew arrows', 285, 9), makes: 10 },
+  { ...job('Fletching', 'Arrows', 75, 'Magic arrows', 480, 9), makes: 10 },
+  { ...job('Crafting', 'Runes', 40, 'Bone runes', 210, 9), makes: 10 },
+  { ...job('Crafting', 'Runes', 60, 'Ichor runes', 420, 9), makes: 10 },
+  { ...job('Crafting', 'Runes', 80, 'Shard runes', 840, 9), makes: 10 },
+  upgrade('Smithing', 'Weapons', 99, 'Colossus blade', 1900, 5.4),
+  upgrade('Smithing', 'Two-handers', 99, 'Colossus greatsword', 1350, 5.4),
+  upgrade('Smithing', 'Shields', 99, 'Colossus shield', 1900, 5.4),
+  upgrade('Smithing', 'Helmets', 99, 'Colossus helm', 1250, 5.4),
+  upgrade('Smithing', 'Bodies', 99, 'Colossus plate', 3100, 5.4),
+  upgrade('Smithing', 'Legs', 99, 'Colossus greaves', 2500, 5.4),
+  upgrade('Crafting', 'Leather', 99, 'Drake coif', 3300, 7.2),
+  upgrade('Crafting', 'Leather', 99, 'Drake jerkin', 8300, 7.2),
+  upgrade('Crafting', 'Leather', 99, 'Drake chaps', 5000, 7.2),
+  upgrade('Fletching', 'Quivers', 99, 'Drake quiver', 1400, 5.4),
+  upgrade('Fletching', 'Shortbows', 95, 'Drakestring shortbow', 700, 4.8),
+  upgrade('Fletching', 'Longbows', 95, 'Drakestring longbow', 1400, 4.8),
+  upgrade('Fletching', 'Staffs', 95, 'Emberwood staff', 1500, 4.8),
+  upgrade('Crafting', 'Cloth', 99, 'Abyssweave hood', 3000, 7.2),
+  upgrade('Crafting', 'Cloth', 99, 'Abyssweave robe', 7500, 7.2),
+  upgrade('Crafting', 'Cloth', 99, 'Abyssweave skirt', 4500, 7.2),
+  upgrade('Crafting', 'Grimoires', 99, 'Abyssweave grimoire', 3600, 7.2),
 ].map((j, id) => ({ ...j, id }))

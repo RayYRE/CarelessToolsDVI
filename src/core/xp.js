@@ -26,6 +26,11 @@ export function xpPerAction(baseXp, rarityMultiplier, xpGainPercent) {
   return baseXp * rarityMultiplier * (1 + xpGainPercent / 100)
 }
 
+// XP one attempt of a job gives; upgrades give their flat XP
+export function jobXp(job, rarityMultiplier, xpGainPercent) {
+  return job.upgrade ? job.xp : xpPerAction(job.xp, rarityMultiplier, xpGainPercent)
+}
+
 // Odds = base × (1 + luck) × (1 + rare-find). Luck = tool + amulet, rare-find = everything else.
 export function oddsMultiplier(luckPercent, rareFindPercent) {
   return (1 + luckPercent / 100) * (1 + rareFindPercent / 100)
@@ -117,14 +122,14 @@ export function fixedCountPlan(job, currentXp, targetXp, xpGainPercent, counts, 
   for (const r of RARITIES.slice(1)) {
     const n = Math.max(0, Math.floor(counts[r.name] || 0))
     if (!n) continue
-    const w = walk(job, xp, Infinity, xpPerAction(job.xp, r.multiplier, xpGainPercent), n, speed)
+    const w = walk(job, xp, Infinity, jobXp(job, r.multiplier, xpGainPercent), n, speed)
     xp = w.xp
     failed += w.failed
     seconds += w.seconds
     fixedActions += n
   }
   const fixedXp = xp - currentXp
-  const w = walk(job, xp, targetXp, xpPerAction(job.xp, 1, xpGainPercent), Infinity, speed)
+  const w = walk(job, xp, targetXp, jobXp(job, 1, xpGainPercent), Infinity, speed)
   const commonActions = roundUp(w.attempts)
   const endXp = Math.max(xp, w.xp)
   return finishPlan(currentXp, fixedActions + commonActions, failed + w.failed, endXp, seconds + w.seconds, {

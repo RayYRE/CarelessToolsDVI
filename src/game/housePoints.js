@@ -1,6 +1,7 @@
 // House points per item at Normal rarity: [kind, points]. Each rarity step above Normal is worth
 // 3 times more. Generated from the game client (build index-D6kFHN6_.js, 2026-12-03) by running
 // its own house point function offline; regenerate after a game update changes house points.
+// Colossus gear was updated from build index-BTjbPuTo.js (2026-12-18).
 // Items missing here give no house points (vendor items, enhanced gear, fireworks).
 export const HOUSE_POINTS = {
   "Bitterroot seed": ["crop", 6],
@@ -214,11 +215,11 @@ export const HOUSE_POINTS = {
   "Silver amulet": ["stone", 11],
   "Gold amulet": ["stone", 15.4],
   "Meteoric amulet": ["stone", 59.4],
-  "Colossus blade": ["stone", 209],
-  "Colossus shield": ["stone", 209],
-  "Colossus helm": ["stone", 129.8],
-  "Colossus plate": ["stone", 338.8],
-  "Colossus greaves": ["stone", 259.6],
+  "Colossus blade": ["stone", 122.5],
+  "Colossus shield": ["stone", 237.5],
+  "Colossus helm": ["stone", 147.5],
+  "Colossus plate": ["stone", 385],
+  "Colossus greaves": ["stone", 295],
   "Bronze pan": ["stone", 4.4],
   "Iron pan": ["stone", 4.4],
   "Steel pan": ["stone", 22],
@@ -253,7 +254,7 @@ export const HOUSE_POINTS = {
   "Steel greatsword": ["stone", 44],
   "Cobalt greatsword": ["stone", 79.2],
   "Meteoric greatsword": ["stone", 101.2],
-  "Colossus greatsword": ["stone", 187],
+  "Colossus greatsword": ["stone", 212.5],
   "Tideforged rod": ["stone", 72.5],
   "Tideforged pan": ["stone", 57.5],
   "Sporeforged axe": ["stone", 115],

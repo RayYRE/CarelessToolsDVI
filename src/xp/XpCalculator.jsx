@@ -15,7 +15,7 @@ import {
   oddsMultiplier,
   rarityChances,
   xpForLevel,
-  xpPerAction,
+  jobXp,
 } from '../core/xp.js'
 import { jobIcon, skillIcon } from '../game/icons.js'
 import { FAILURES, JOBS, SKILL_GROUPS, isGathering } from '../game/jobs.js'
@@ -64,20 +64,20 @@ export default function XpCalculator({ profile, setProfile }) {
     // Seconds per action right now; the plans recalculate it as the level (and its bonus) rises
     const time = actionTime(j.time, skillSpeed, currentLevel - j.level)
     const plan = gathering
-      ? gatheringPlan(j, currentXp, targetXp, xpPerAction(j.xp, multiplierFor(j), xpGain), skillSpeed)
+      ? gatheringPlan(j, currentXp, targetXp, jobXp(j, multiplierFor(j), xpGain), skillSpeed)
       : fixedCountPlan(j, currentXp, targetXp, xpGain, counts, skillSpeed)
     // Averages per attempt over the whole grind, failures and stuns included.
     // With nothing left to earn, fall back to the rate at the current level.
     const fail = failChance(j, currentLevel)
     const perAction = plan.actions
       ? plan.xpGained / plan.actions
-      : xpPerAction(j.xp, gathering ? multiplierFor(j) : 1, xpGain) * (1 - fail)
+      : jobXp(j, gathering ? multiplierFor(j) : 1, xpGain) * (1 - fail)
     const xpPerHour = plan.seconds
       ? (plan.xpGained / plan.seconds) * 3600
       : (perAction / (time + fail * (j.fail?.stun ?? 0))) * 3600
     // Gathering worst case: no luck at all, every drop Common (×1)
     const maxPlan = gathering
-      ? gatheringPlan(j, currentXp, targetXp, xpPerAction(j.xp, 1, xpGain), skillSpeed)
+      ? gatheringPlan(j, currentXp, targetXp, jobXp(j, 1, xpGain), skillSpeed)
       : null
     return { ...j, time, plan, maxPlan, fail, perAction, xpPerHour, actions: plan.actions, seconds: plan.seconds }
   })
@@ -313,7 +313,7 @@ export default function XpCalculator({ profile, setProfile }) {
 
           {gathering ? (
             <LuckPanel xpGain={xpGain} odds={odds} chances={chances} baseXp={job.xp} rarityXp={!job.stall} />
-          ) : (
+          ) : !job.upgrade && (
             <CountsPanel
               counts={counts}
               setCounts={(c) => set({ counts: c })}

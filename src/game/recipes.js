@@ -106,6 +106,41 @@ export const RECIPES = {
   'Voidweave grimoire': [[3, 'Voidweave bolt'], [2, 'Stalker claw']],
   'Wightweave grimoire': [[3, 'Voidweave bolt'], [2, 'Ice wight shard']],
 
+  // Flasks and dungeon supplies
+  'Bronze flask': [[2, 'Bronze bar'], [1, 'Cut gem']],
+  'Iron flask': [[2, 'Iron bar'], [1, 'Cut gem']],
+  'Steel flask': [[2, 'Steel bar'], [1, 'Cut gem']],
+  'Cobalt flask': [[2, 'Cobalt bar'], [1, 'Cut gem']],
+  'Meteoric flask': [[2, 'Meteoric bar'], [1, 'Cut gem']],
+  'Steel whetstone': [[3, 'Steel bar']],
+  'Cobalt whetstone': [[3, 'Cobalt bar']],
+  'Meteoric whetstone': [[3, 'Meteoric bar']],
+  'Maple arrows': [[6, 'Maple logs'], [3, 'Rimewolf fur']],
+  'Yew arrows': [[6, 'Yew logs'], [3, 'Troll hide']],
+  'Magic arrows': [[6, 'Magic logs'], [3, 'Drake hide']],
+  'Bone runes': [[3, 'Rough gem'], [6, 'Cairn bone']],
+  'Ichor runes': [[3, 'Rough gem'], [6, 'Horror ichor']],
+  'Shard runes': [[3, 'Rough gem'], [6, 'Ice wight shard']],
+
+  // Upgrades: the piece being upgraded, then what is added to it
+  'Colossus blade': [[1, 'Meteoric blade'], [2, 'Colossus chip']],
+  'Colossus greatsword': [[1, 'Meteoric greatsword'], [3, 'Colossus chip']],
+  'Colossus shield': [[1, 'Meteoric shield'], [2, 'Colossus chip']],
+  'Colossus helm': [[1, 'Meteoric helm'], [1, 'Colossus chip']],
+  'Colossus plate': [[1, 'Meteoric plate'], [3, 'Colossus chip']],
+  'Colossus greaves': [[1, 'Meteoric greaves'], [2, 'Colossus chip']],
+  'Drake coif': [[1, 'Troll coif'], [2, 'Drake hide']],
+  'Drake jerkin': [[1, 'Troll jerkin'], [5, 'Drake hide']],
+  'Drake chaps': [[1, 'Troll chaps'], [3, 'Drake hide']],
+  'Drake quiver': [[1, 'Troll quiver'], [2, 'Drake hide'], [2, 'Magic logs']],
+  'Drakestring shortbow': [[1, 'Magic shortbow'], [1, 'Drake hide']],
+  'Drakestring longbow': [[1, 'Magic longbow'], [1, 'Drake hide']],
+  'Emberwood staff': [[1, 'Magic staff'], [2, 'Ice wight shard']],
+  'Abyssweave hood': [[1, 'Wightweave hood'], [1, 'Ice wight shard']],
+  'Abyssweave robe': [[1, 'Wightweave robe'], [3, 'Ice wight shard']],
+  'Abyssweave skirt': [[1, 'Wightweave skirt'], [2, 'Ice wight shard']],
+  'Abyssweave grimoire': [[1, 'Wightweave grimoire'], [2, 'Ice wight shard']],
+
   // Cooking: one raw fish per attempt (burned attempts still use it up)
   ...Object.fromEntries(
     JOBS.filter((j) => j.skill === 'Cooking').map((j) => {

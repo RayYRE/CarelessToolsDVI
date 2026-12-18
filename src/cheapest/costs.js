@@ -95,7 +95,7 @@ export function housePointRates(prices, overrides = {}, mode = POINTS_RATE_BASIS
 }
 
 // An item's price from its house points at its kind's rate, or null
-function pointsPrice(rates, item, rarity) {
+export function pointsPrice(rates, item, rarity) {
   const hp = housePoints(item, rarity)
   const rate = hp && rates?.[hp.kind]?.rate
   return hp?.points && rate ? Math.floor(hp.points * rate) : null
@@ -208,7 +208,8 @@ export function cheapestSteps({ profile, mode = 'ask', craft = 'cheapest', sell 
         // Every item crafted can be sold; with no price in this mode the sale just isn't counted
         const marketSale = sell === 'off' || sell === POINTS_MODE ? null : priceOf(prices, item, rarity.name, sell)
         const unitSale = sell === 'off' ? null : (marketSale ?? pointsPrice(sellRates, item, rarity.name))
-        const revenue = unitSale ? unitSale * keep * step.items : 0
+        const items = step.items * (job.makes ?? 1)
+        const revenue = unitSale ? unitSale * keep * items : 0
         const profit = revenue - cost
         return {
           job: job.name,
@@ -220,7 +221,7 @@ export function cheapestSteps({ profile, mode = 'ask', craft = 'cheapest', sell 
           points: step.points,
           seconds: step.seconds,
           cost,
-          items: step.items,
+          items,
           attempts: step.attempts,
           xpGained: step.xpGained,
           unitSale,

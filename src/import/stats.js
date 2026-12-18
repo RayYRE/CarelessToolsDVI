@@ -49,9 +49,20 @@ export function parseStats(text) {
   const found = []
   let sources = null // collecting XP gain sources while not null
   let luckElsewhere
+  let dissolving = false // reading the sources under Dissolving speed
 
   for (const [label, v] of statPairs(text)) {
     const lower = label.toLowerCase()
+    // Alchemy's speed row. Its total already counts level, flask, alchemy lab, Quick hands and
+    // mastery; the mastery part is kept too, as it changes the xp each item gives
+    if (lower === 'dissolving speed') {
+      result.speed.Alchemy = v
+      result.dissolveMastery = 0
+      dissolving = true
+    } else if (dissolving && lower === 'masteries') {
+      result.dissolveMastery = v
+      dissolving = false
+    } else if (lower.endsWith(' speed')) dissolving = false
     if (lower === 'xp gain') {
       result.xpGain = v
       sources = []
@@ -73,7 +84,7 @@ export function parseStats(text) {
     } else if (lower.startsWith('luck in ')) {
       const skill = matchSkill(label.slice(8))
       if (skill) result.luck[skill] = v
-    } else if (lower.endsWith(' speed')) {
+    } else if (lower.endsWith(' speed') && lower !== 'dissolving speed') {
       const skill = matchSkill(label.slice(0, -6))
       if (skill) result.speed[skill] = v
     }
