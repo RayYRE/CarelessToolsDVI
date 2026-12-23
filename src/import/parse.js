@@ -5,8 +5,8 @@ import { ALL_SKILLS, matchSkill, parseStats } from './stats.js'
 // The stats parser lives in stats.js; re-exported for the import panel
 export { parseStats }
 
-// The export also holds Enhancing XP, used by the Enhancing tab
-const EXPORT_SKILLS = [...ALL_SKILLS, 'Enhancing']
+// The export also holds Enhancing and Alchemy XP, used by their tabs
+const EXPORT_SKILLS = [...ALL_SKILLS, 'Enhancing', 'Alchemy']
 
 // Parse the game's JSON character export: skill XP and collection log counts.
 // Returns { settings: { skillXp, collection }, found, error }.
@@ -102,6 +102,10 @@ function parsePlayer(player) {
     // Wrapped so an import replaces the whole inventory (imports merge maps key by key)
     settings.inventory = { items: inventory }
     found.push(`storage (${Object.keys(inventory).length} items)`)
+  }
+  // The worn flask's item ID: base + 1000 per rarity step + 10,000 per + (userscript 1.8 and newer)
+  if (player.equipment && typeof player.equipment === 'object') {
+    settings.flask = player.equipment.flask ?? 0
   }
   const lectern = player.house?.lectern
   if (Number.isFinite(lectern)) {

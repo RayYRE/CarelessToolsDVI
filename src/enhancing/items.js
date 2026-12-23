@@ -31,6 +31,7 @@ const ENHANCEABLE_RANGES = [
   [360, 389], // Pans, hammers, knives, needles, mortars, hoes
   [390, 395], // Greatswords
   [629, 635], // Drakestring bows, Emberwood staff, Abyssweave set
+  [770, 774], // Flasks
 ]
 const isEnhanceable = (id) => ENHANCEABLE_RANGES.some(([from, to]) => id >= from && id <= to)
 

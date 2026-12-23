@@ -3,8 +3,8 @@
 // @namespace    https://carelesstoolsdvi.carelesscapybara.workers.dev/
 // @downloadURL  https://carelesstoolsdvi.carelesscapybara.workers.dev/CarelessToolsImport.user.js
 // @updateURL    https://carelesstoolsdvi.carelesscapybara.workers.dev/CarelessToolsImport.user.js
-// @version      1.7
-// @description  Reads your Deep Vein Idle character (skills, house, masteries, collection log, storage, Your bonuses stats, market prices) for Careless Tools. Never sends game commands.
+// @version      1.8
+// @description  Reads your Deep Vein Idle character (skills, equipment, house, masteries, collection log, storage, Your bonuses stats, market prices) for Careless Tools. Never sends game commands.
 // @match        https://deepveinidle.com/*
 // @match        https://carelesstoolsdvi.carelesscapybara.workers.dev/*
 // @run-at       document-start
@@ -37,6 +37,7 @@
   const FIELDS = [
     'lastTick',
     'skills',
+    'equipment',
     'house',
     'masteries',
     'collections',
