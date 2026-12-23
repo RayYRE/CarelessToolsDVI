@@ -14,7 +14,7 @@ const TABS = [
   { id: 'collection', label: 'Collection log Planner', Tool: CollectionPlanner },
   { id: 'cheapest-clog', label: 'Cheapest Collection log', Tool: CheapestClog },
   { id: 'enhancing', label: 'Enhancing', Tool: Enhancing },
-  { id: 'alchemy', label: 'Alchemy', Tool: Alchemy },
+  { id: 'alchemy', label: 'Alchemy (WIP)', Tool: Alchemy },
 ]
 
 // Current tab comes from the URL hash (#xp, #collection, #cheapest-clog, #enhancing, #alchemy, #import) so each tool can be linked directly
