@@ -186,7 +186,7 @@ export default function Alchemy({ profile, setProfile }) {
       <div className="page-head">
         <div>
           <h1>Alchemy</h1>
-          <p className="lead">What each item dissolves into, what's worth buying to dissolve, and what to do with your storage.</p>
+          <p className="lead">What each item dissolves into, what's worth buying to dissolve, and what to do with your storage. ONLY PROFIT PER ITEM IS ACCURATE, ANYTHING TIME RELATED IS WIP AND CAN ONLY BE USED AS REFERENCE</p>
         </div>
       </div>
 
